@@ -1,0 +1,1442 @@
+import {
+  costruisciBlocchi, pianifica, creaDisponibilita,
+  addDays, diffDays, weekday, lunediDi, oggiISO, parseISO, hashStringa,
+} from './scheduler.js';
+
+/* =========================================================================
+   Costanti e utilità
+   ========================================================================= */
+
+const CHIAVE = 'piano-studi:v1';
+const VERSIONE_EXPORT = 1;
+
+const TIPI = { teoria: 'Teoria', esercizi: 'Esercizi', quiz: 'Quiz', ripasso: 'Ripasso' };
+const GIORNI_INIZIALI = ['L', 'M', 'M', 'G', 'V', 'S', 'D'];
+const GIORNI_BREVI = ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'];
+const TEMI = ['auto', 'light', 'dark'];
+const NOMI_TEMA = { auto: 'automatico', light: 'chiaro', dark: 'scuro' };
+
+const svg = (corpo) =>
+  `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${corpo}</svg>`;
+
+const ICONE = {
+  sole: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>'),
+  luna: svg('<path d="M20.5 13.4A8.5 8.5 0 1 1 10.6 3.5a6.6 6.6 0 0 0 9.9 9.9z"/>'),
+  auto: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/>'),
+  regola: svg('<path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/>'),
+  sx: svg('<path d="M14.5 18 8.5 12l6-6"/>'),
+  dx: svg('<path d="M9.5 18l6-6-6-6"/>'),
+  chiudi: svg('<path d="M17 7 7 17M7 7l10 10"/>'),
+  spunta: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  scarica: svg('<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14"/>'),
+  carica: svg('<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 20h14"/>'),
+  copia: svg('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/>'),
+  condividi: svg('<path d="M12 3v12M8 7l4-4 4 4M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>'),
+  ricalcola: svg('<path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/>'),
+  salta: svg('<path d="M5 6l6 6-6 6M13 6l6 6-6 6"/>'),
+  ripristina: svg('<path d="M4 12a8 8 0 1 0 2.34-5.66M4 4v5h5"/>'),
+  avviso: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 8v4.5M12 16h.01"/>'),
+  info: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>'),
+};
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => (
+  { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+));
+
+const maiuscola = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+
+function fmtDurata(min) {
+  const h = Math.floor(min / 60);
+  const m = Math.round(min % 60);
+  if (!h) return `${m}m`;
+  return m ? `${h}h ${m}m` : `${h}h`;
+}
+
+const formatter = new Map();
+function fmtData(iso, opzioni) {
+  const chiave = JSON.stringify(opzioni);
+  if (!formatter.has(chiave)) {
+    formatter.set(chiave, new Intl.DateTimeFormat('it-IT', { timeZone: 'UTC', ...opzioni }));
+  }
+  return formatter.get(chiave).format(parseISO(iso));
+}
+const dataLunga = (iso) => maiuscola(fmtData(iso, { weekday: 'long', day: 'numeric', month: 'long' }));
+const dataMedia = (iso) => `${GIORNI_BREVI[weekday(iso)]} ${fmtData(iso, { day: 'numeric', month: 'short' })}`;
+const dataCorta = (iso) => fmtData(iso, { day: 'numeric', month: 'short' });
+const meseAnno = (iso) => maiuscola(fmtData(iso, { month: 'long', year: 'numeric' }));
+
+const maxISO = (a, b) => (a > b ? a : b);
+const minISO = (a, b) => (a < b ? a : b);
+
+/* =========================================================================
+   Stato
+   ========================================================================= */
+
+const app = {
+  piano: null,
+  hash: '',
+  blocchi: [],
+  perId: new Map(),
+  materie: new Map(),
+  oggi: oggiISO(),
+  oggiForzato: false,
+  locale: null,
+  disponibilita: null,
+  perGiorno: new Map(),
+  settimana: '',
+  selezionato: null,
+  aperti: new Set(),
+  inizio: '',
+  fine: '',
+  storageOk: true,
+};
+
+function statoVuoto() {
+  return { fatti: {}, saltati: [], snapshot: null, tema: 'auto' };
+}
+
+function caricaLocale() {
+  try {
+    const raw = localStorage.getItem(CHIAVE);
+    if (raw) {
+      const dati = JSON.parse(raw);
+      return { ...statoVuoto(), ...dati, fatti: dati.fatti ?? {}, saltati: dati.saltati ?? [] };
+    }
+  } catch {
+    app.storageOk = false;
+  }
+  return statoVuoto();
+}
+
+function salvaLocale() {
+  try {
+    localStorage.setItem(CHIAVE, JSON.stringify(app.locale));
+    app.storageOk = true;
+  } catch {
+    if (app.storageOk) {
+      app.storageOk = false;
+      renderAvvisi();
+    }
+  }
+}
+
+const copiaStato = () => JSON.parse(JSON.stringify(app.locale));
+
+/** Un blocco è fatto se spuntato qui, oppure se segnato `fatto` in piano.json (e non tolto qui). */
+function fatto(id) {
+  const v = app.locale.fatti[id];
+  if (v !== undefined) return !!v;
+  return !!app.perId.get(id)?.fattoIniziale;
+}
+
+function impostaFatto(id, valore) {
+  const b = app.perId.get(id);
+  if (!b) return;
+  if (valore) {
+    app.locale.fatti[id] = app.locale.fatti[id] || app.oggi;
+  } else if (b.fattoIniziale) {
+    app.locale.fatti[id] = false;
+  } else {
+    delete app.locale.fatti[id];
+  }
+}
+
+/* =========================================================================
+   Pianificazione
+   ========================================================================= */
+
+function preparaPiano(piano) {
+  app.piano = piano;
+  app.hash = hashStringa(JSON.stringify({ i: piano.impostazioni, m: piano.materie }));
+  app.blocchi = costruisciBlocchi(piano);
+  app.perId = new Map(app.blocchi.map((b) => [b.id, b]));
+  app.materie = new Map(piano.materie.map((m, i) => [m.id, { ...m, indice: i }]));
+  aggiornaDisponibilita();
+
+  const date = piano.materie.map((m) => m.esame?.data).filter(Boolean).sort();
+  app.inizio = piano.impostazioni?.inizio ?? app.oggi;
+  app.fine = date.at(-1) ?? addDays(app.oggi, 30);
+}
+
+function aggiornaDisponibilita() {
+  app.disponibilita = creaDisponibilita(app.piano, app.locale.saltati);
+}
+
+/**
+ * Ricalcola il piano a partire da `da`.
+ * - I blocchi fatti restano dove sono.
+ * - I blocchi non fatti tra oggi e `da` restano dove sono.
+ * - Tutto il resto (compresi quelli rimasti indietro) viene ridistribuito.
+ */
+function ricalcola(da) {
+  const prima = app.locale.snapshot?.assegnazioni ?? {};
+  const tenuti = {};
+  const daPianificare = [];
+
+  for (const b of app.blocchi) {
+    const dPrima = prima[b.id];
+    if (fatto(b.id)) {
+      // Una sessione fatta in anticipo si sposta nel giorno in cui è stata fatta,
+      // così il suo giorno originale torna libero per altro lavoro.
+      const quandoFatto = typeof app.locale.fatti[b.id] === 'string' ? app.locale.fatti[b.id] : null;
+      const quando = dPrima && quandoFatto && quandoFatto < dPrima && dPrima >= da ? quandoFatto : (dPrima ?? quandoFatto);
+      if (quando) tenuti[b.id] = quando;
+      continue;
+    }
+    if (dPrima && dPrima >= app.oggi && dPrima < da) {
+      tenuti[b.id] = dPrima;
+      continue;
+    }
+    daPianificare.push(b);
+  }
+
+  aggiornaDisponibilita();
+  const { assegnazioni, nonPianificati } = pianifica(app.piano, daPianificare, {
+    da,
+    saltati: app.locale.saltati,
+  });
+
+  app.locale.snapshot = {
+    hash: app.hash,
+    da,
+    calcolatoIl: new Date().toISOString(),
+    assegnazioni: { ...tenuti, ...assegnazioni },
+    nonPianificati,
+  };
+  salvaLocale();
+  indicizza();
+}
+
+function indicizza() {
+  const perGiorno = new Map();
+  const ass = app.locale.snapshot?.assegnazioni ?? {};
+  for (const [id, data] of Object.entries(ass)) {
+    const b = app.perId.get(id);
+    if (!b) continue;
+    if (!perGiorno.has(data)) perGiorno.set(data, []);
+    perGiorno.get(data).push(b);
+  }
+  // Nello stesso giorno le sessioni di una materia stanno vicine, nell'ordine di studio.
+  for (const lista of perGiorno.values()) {
+    const primo = new Map();
+    lista.forEach((b, i) => { if (!primo.has(b.materia)) primo.set(b.materia, i); });
+    lista.sort((a, b) => (primo.get(a.materia) - primo.get(b.materia)) || (a.ordine - b.ordine));
+  }
+  app.perGiorno = perGiorno;
+}
+
+const sessioniDel = (data) => app.perGiorno.get(data) ?? [];
+
+/** Vero se qualche blocco da fare non ha un giorno nel piano (es. argomento appena tolto dai "fatti"). */
+function ciSonoBlocchiOrfani() {
+  const ass = app.locale.snapshot?.assegnazioni ?? {};
+  const nonPian = new Set(app.locale.snapshot?.nonPianificati ?? []);
+  return app.blocchi.some((b) => !fatto(b.id) && !ass[b.id] && !nonPian.has(b.id));
+}
+
+/**
+ * Le parti consecutive dello stesso argomento e dello stesso tipo nello stesso
+ * giorno diventano una sola sessione (es. "Integrali doppi 1/2 + 2/2" = 1h 45m).
+ */
+function raggruppa(lista) {
+  const out = [];
+  for (const b of lista) {
+    const ult = out.at(-1);
+    if (ult && b.argomento && ult.materia === b.materia && ult.argomento === b.argomento
+      && ult.tipo === b.tipo && ult.ultimoIndice + 1 === b.indice) {
+      ult.blocchi.push(b);
+      ult.durata += b.durata;
+      ult.ultimoIndice = b.indice;
+      continue;
+    }
+    out.push({
+      id: b.id,
+      blocchi: [b],
+      materia: b.materia,
+      argomento: b.argomento,
+      titolo: b.titolo,
+      tipo: b.tipo,
+      fase: b.fase,
+      durata: b.durata,
+      di: b.di,
+      primoIndice: b.indice,
+      ultimoIndice: b.indice,
+    });
+  }
+  return out;
+}
+
+const fattaS = (s) => s.blocchi.every((b) => fatto(b.id));
+
+function rimasteIndietro() {
+  const out = [];
+  for (const [data, lista] of app.perGiorno) {
+    if (data >= app.oggi) continue;
+    for (const b of raggruppa(lista.filter((x) => !fatto(x.id)))) out.push({ b, data });
+  }
+  return out.sort((x, y) => (x.data < y.data ? -1 : 1));
+}
+
+function quandoPianificato(id) {
+  return app.locale.snapshot?.assegnazioni?.[id] ?? null;
+}
+
+/* =========================================================================
+   Statistiche
+   ========================================================================= */
+
+function statMateria(m) {
+  const propri = app.blocchi.filter((b) => b.materia === m.id);
+  const tot = propri.reduce((s, b) => s + b.durata, 0);
+  const fattiMin = propri.filter((b) => fatto(b.id)).reduce((s, b) => s + b.durata, 0);
+  const argomenti = (m.argomenti ?? []).map((a) => {
+    const bl = propri.filter((b) => b.argomento === a.id);
+    const nFatti = bl.filter((b) => fatto(b.id)).length;
+    return {
+      a,
+      blocchi: bl,
+      fatto: bl.length > 0 && nFatti === bl.length,
+      inCorso: nFatti > 0 && nFatti < bl.length,
+      minuti: bl.reduce((s, b) => s + b.durata, 0),
+    };
+  });
+  const parti = new Map();
+  for (const x of argomenti) {
+    const p = x.a.parte ?? '';
+    if (!parti.has(p)) parti.set(p, { nome: p, totale: 0, fatti: 0 });
+    const v = parti.get(p);
+    v.totale++;
+    if (x.fatto) v.fatti++;
+  }
+  return {
+    tot,
+    fattiMin,
+    perc: tot ? Math.round((fattiMin / tot) * 100) : 0,
+    argomenti,
+    argomentiFatti: argomenti.filter((x) => x.fatto).length,
+    parti: [...parti.values()].filter((p) => p.nome),
+  };
+}
+
+/* =========================================================================
+   Componenti HTML
+   ========================================================================= */
+
+function etichettaParte(s) {
+  if (s.di <= 1 || (s.primoIndice === 1 && s.ultimoIndice === s.di)) return '';
+  const parte = s.primoIndice === s.ultimoIndice ? `${s.primoIndice}` : `${s.primoIndice}–${s.ultimoIndice}`;
+  return ` <span class="sessione__parte">${parte}/${s.di}</span>`;
+}
+
+function htmlSessione(b, { conData } = {}) {
+  const m = app.materie.get(b.materia);
+  const ok = fattaS(b);
+  const ids = b.blocchi.map((x) => x.id).join(' ');
+  const idInput = `cb-${b.id.replace(/[^a-z0-9]/gi, '-')}-${Math.random().toString(36).slice(2, 7)}`;
+  return `
+    <li class="sessione${ok ? ' sessione--fatta' : ''}" style="--c:${esc(m.colore)}">
+      <input class="sessione__input" type="checkbox" id="${idInput}" data-blocchi="${esc(ids)}"${ok ? ' checked' : ''}>
+      <label class="sessione__etichetta" for="${idInput}">
+        <span class="spunta" aria-hidden="true">${ICONE.spunta}</span>
+        <span class="sessione__testo">
+          <span class="sessione__titolo">${esc(b.titolo)}${etichettaParte(b)}</span>
+          <span class="sessione__meta">
+            <span class="pallino" aria-hidden="true"></span>
+            <span>${esc(m.nomeBreve ?? m.nome)}</span>
+            <span class="sep" aria-hidden="true">·</span>
+            <span>${fmtDurata(b.durata)}</span>
+            ${conData ? `<span class="sep" aria-hidden="true">·</span><span>${esc(dataMedia(conData))}</span>` : ''}
+          </span>
+        </span>
+        <span class="etichetta etichetta--${b.tipo}">${TIPI[b.tipo] ?? b.tipo}</span>
+      </label>
+    </li>`;
+}
+
+function infoGiorno(data) {
+  const disp = app.disponibilita(data);
+  const sessioni = raggruppa(sessioniDel(data));
+  const minuti = sessioni.reduce((s, b) => s + b.durata, 0);
+  const fatte = sessioni.filter(fattaS);
+  const esami = disp.esami.map((id) => app.materie.get(id)).filter(Boolean);
+  const nelPiano = data >= minISO(app.inizio, app.oggi) && data <= app.fine;
+  const soloRipasso = sessioni.length > 0 && sessioni.every((b) => b.fase === 'ripasso');
+  let tipo = 'studio';
+  if (esami.length) tipo = 'esame';
+  else if (disp.motivo === 'saltato') tipo = 'saltato';
+  else if (disp.motivo === 'non-disponibile') tipo = 'non-disponibile';
+  else if (!sessioni.length) {
+    // Un giorno passato prima che il piano venisse calcolato non è "libero": semplicemente non era pianificato.
+    const daCalcolo = app.locale.snapshot?.da ?? app.inizio;
+    const pianificato = data >= app.inizio && (data >= daCalcolo || data >= app.oggi);
+    tipo = nelPiano && pianificato ? 'libero' : 'fuori';
+  }
+  else if (soloRipasso) tipo = 'ripasso';
+  return { data, disp, sessioni, minuti, fatte, esami, tipo, nelPiano };
+}
+
+function htmlChipGiorno(info) {
+  const chip = [];
+  for (const m of info.esami) {
+    chip.push(`<span class="chip chip--esame" style="--c:${esc(m.colore)}">Esame · ${esc(m.nomeBreve ?? m.nome)}</span>`);
+  }
+  if (info.tipo === 'saltato') chip.push('<span class="chip chip--off">Giorno saltato</span>');
+  if (info.tipo === 'non-disponibile') {
+    chip.push(`<span class="chip chip--off">Non disponibile${info.disp.nota ? ` · ${esc(info.disp.nota)}` : ''}</span>`);
+  }
+  if (info.disp.motivo === 'eccezione') {
+    chip.push(`<span class="chip">${fmtDurata(info.disp.minuti)} disponibili${info.disp.nota ? ` · ${esc(info.disp.nota)}` : ''}</span>`);
+  }
+  if (info.tipo === 'ripasso') chip.push('<span class="chip">Ripasso</span>');
+  if (info.tipo === 'libero') chip.push('<span class="chip">Giorno libero</span>');
+  return chip.length ? `<div class="chips">${chip.join('')}</div>` : '';
+}
+
+function htmlAzioniGiorno(info) {
+  const azioni = [];
+  if (info.tipo === 'saltato' && info.data >= app.oggi) {
+    azioni.push(`<button class="btn btn--secondario" type="button" data-azione="ripristina" data-giorno="${info.data}">${ICONE.ripristina}<span>Rendi di nuovo disponibile</span></button>`);
+  } else if (info.data >= app.oggi && info.sessioni.some((x) => !fattaS(x))) {
+    const quale = info.data === app.oggi ? 'oggi' : 'questo giorno';
+    azioni.push(`<button class="btn btn--secondario" type="button" data-azione="salta" data-giorno="${info.data}">${ICONE.salta}<span>Salta ${quale} e sposta il resto</span></button>`);
+  }
+  return azioni.length ? `<div class="azioni">${azioni.join('')}</div>` : '';
+}
+
+function htmlRiepilogoGiorno(info) {
+  if (!info.sessioni.length) return '';
+  const n = info.sessioni.length;
+  return `${n} ${n === 1 ? 'sessione' : 'sessioni'} · ${fmtDurata(info.minuti)} · ${info.fatte.length}/${n} fatte`;
+}
+
+function htmlDettaglioGiorno(data) {
+  const info = infoGiorno(data);
+  let corpo = '';
+  if (info.sessioni.length) {
+    corpo = `<ul class="sessioni">${info.sessioni.map((b) => htmlSessione(b)).join('')}</ul>`;
+  } else if (info.tipo === 'fuori') {
+    corpo = '<p class="vuoto">Fuori dal periodo del piano.</p>';
+  } else if (!info.esami.length && info.tipo !== 'non-disponibile' && info.tipo !== 'saltato') {
+    corpo = '<p class="vuoto">Nessuna sessione in programma.</p>';
+  }
+  const riepilogo = htmlRiepilogoGiorno(info);
+  return `
+    ${htmlChipGiorno(info)}
+    ${riepilogo ? `<p class="dettaglio__riepilogo" data-riepilogo="${data}">${riepilogo}</p>` : ''}
+    ${corpo}
+    ${htmlAzioniGiorno(info)}`;
+}
+
+/* =========================================================================
+   Sezioni
+   ========================================================================= */
+
+function renderTestata() {
+  $('#titolo-piano').textContent = app.piano?.meta?.titolo ?? 'Piano di studi';
+  $('#data-oggi').textContent = dataLunga(app.oggi);
+  const tema = app.locale.tema;
+  const btn = $('#btn-tema');
+  btn.innerHTML = tema === 'light' ? ICONE.sole : tema === 'dark' ? ICONE.luna : ICONE.auto;
+  btn.setAttribute('aria-label', `Tema: ${NOMI_TEMA[tema]}. Tocca per cambiare`);
+  btn.title = `Tema ${NOMI_TEMA[tema]}`;
+}
+
+function renderAvvisi() {
+  const box = $('#avvisi');
+  const avvisi = [];
+  const meta = app.piano?.meta ?? {};
+
+  if (app.oggiForzato) {
+    avvisi.push(`<div class="avviso">${ICONE.info}<p>Stai vedendo la pagina come se oggi fosse <strong>${esc(dataLunga(app.oggi))}</strong>. Le spunte di questa modalità vengono comunque salvate.</p></div>`);
+  }
+  if (meta.esempio) {
+    avvisi.push(`<div class="avviso avviso--esempio">${ICONE.info}<p><strong>Dati di esempio.</strong> ${esc(meta.notaEsempio ?? 'Il piano verrà sostituito con quello reale.')}</p></div>`);
+  }
+  if (!app.storageOk) {
+    avvisi.push(`<div class="avviso avviso--attenzione">${ICONE.avviso}<p>Questo browser non permette di salvare i progressi (forse sei in navigazione privata). Le spunte andranno perse alla chiusura.</p></div>`);
+  }
+
+  const nonPian = (app.locale.snapshot?.nonPianificati ?? []).filter((id) => app.perId.has(id) && !fatto(id));
+  if (nonPian.length) {
+    const perMateria = new Map();
+    for (const id of nonPian) {
+      const b = app.perId.get(id);
+      perMateria.set(b.materia, (perMateria.get(b.materia) ?? 0) + b.durata);
+    }
+    const righe = [...perMateria].map(([mid, min]) => {
+      const m = app.materie.get(mid);
+      const esame = m.esame?.data;
+      const alt = esame ? (m.esame?.alternative ?? []).find((d) => d > esame) : null;
+      const passato = esame && esame <= app.oggi;
+      const motivo = !esame
+        ? 'da pianificare: manca la data dell\'esame'
+        : passato
+          ? `l'esame del ${dataCorta(esame)} è passato`
+          : `non entrano prima dell'esame del ${dataCorta(esame)}`;
+      return `<li><span class="pallino" style="--c:${esc(m.colore)}"></span><span><strong>${esc(m.nomeBreve ?? m.nome)}</strong>: ${fmtDurata(min)} di lavoro ${motivo}${alt ? ` (appello alternativo: ${dataCorta(alt)})` : ''}.</span></li>`;
+    });
+    avvisi.push(`<div class="avviso avviso--attenzione">${ICONE.avviso}<div><p><strong>Il tempo non basta per tutto.</strong></p><ul class="avviso__lista">${righe.join('')}</ul><p class="avviso__nota">Aggiungi ore, sposta qualche giorno non disponibile o valuta l'appello alternativo.</p></div></div>`);
+  }
+
+  box.innerHTML = avvisi.join('');
+}
+
+function renderEsami() {
+  const materie = [...app.materie.values()].filter((m) => m.esame?.data);
+  materie.sort((a, b) => {
+    const pa = a.esame.data < app.oggi;
+    const pb = b.esame.data < app.oggi;
+    if (pa !== pb) return pa ? 1 : -1;
+    return a.esame.data < b.esame.data ? -1 : 1;
+  });
+
+  $('#esami').innerHTML = materie.map((m) => {
+    const giorni = diffDays(app.oggi, m.esame.data);
+    const passato = giorni < 0;
+    const st = statMateria(m);
+    let conto;
+    if (passato) conto = '<span class="esame__parola">Concluso</span>';
+    else if (giorni === 0) conto = '<span class="esame__parola">Oggi</span>';
+    else if (giorni === 1) conto = '<span class="esame__parola">Domani</span>';
+    else conto = `<span class="esame__num">${giorni}</span><span class="esame__unita">giorni</span>`;
+    const alt = (m.esame.alternative ?? []).filter((d) => d >= app.oggi);
+    const badge = m.priorita === 'bassa' ? '<span class="esame__badge">rimandabile</span>' : '';
+    return `
+      <article class="esame${passato ? ' esame--passato' : ''}${giorni >= 0 && giorni <= 7 ? ' esame--vicino' : ''}" style="--c:${esc(m.colore)}" title="${esc(m.nome)}">
+        <h3 class="esame__nome">${esc(m.nomeBreve ?? m.nome)}${badge}</h3>
+        <p class="esame__conto">${conto}</p>
+        <p class="esame__tipo">${esc(m.esame.tipo ?? '')}</p>
+        <p class="esame__data">${esc(dataMedia(m.esame.data))}${alt.length ? `<span class="esame__alt"> · alt. ${alt.map(dataCorta).map(esc).join(', ')}</span>` : ''}</p>
+        <div class="esame__progresso" role="progressbar" aria-label="Preparazione ${esc(m.nomeBreve ?? m.nome)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${st.perc}"><i style="width:${st.perc}%"></i></div>
+      </article>`;
+  }).join('');
+}
+
+function renderOggi() {
+  const info = infoGiorno(app.oggi);
+  const box = $('#oggi-contenuto');
+  const parti = [];
+
+  const indietro = rimasteIndietro();
+  if (indietro.length) {
+    const min = indietro.reduce((s, x) => s + x.b.durata, 0);
+    parti.push(`
+      <details class="indietro">
+        <summary>
+          <span class="indietro__titolo">${ICONE.avviso}<span>${indietro.length} ${indietro.length === 1 ? 'sessione rimasta' : 'sessioni rimaste'} indietro · ${fmtDurata(min)}</span></span>
+          <span class="indietro__apri">Mostra</span>
+        </summary>
+        <p class="indietro__testo">Spunta quelle che hai fatto comunque, poi ridistribuisci le altre sui prossimi giorni.</p>
+        <ul class="sessioni">${indietro.map(({ b, data }) => htmlSessione(b, { conData: data })).join('')}</ul>
+        <div class="azioni"><button class="btn btn--primario" type="button" data-azione="ricalcola">${ICONE.ricalcola}<span>Ridistribuisci da oggi</span></button></div>
+      </details>`);
+  }
+
+  for (const m of info.esami) {
+    parti.push(`<div class="giorno-esame" style="--c:${esc(m.colore)}"><strong>Oggi c'è l'esame di ${esc(m.nome)}.</strong><span>${esc(m.esame.tipo ?? '')} · In bocca al lupo!</span></div>`);
+  }
+
+  if (info.sessioni.length) {
+    parti.push(`<ul class="sessioni">${info.sessioni.map((b) => htmlSessione(b)).join('')}</ul>`);
+    if (info.fatte.length === info.sessioni.length) {
+      parti.push('<p class="complimenti">Tutto fatto per oggi.</p>');
+    }
+  } else {
+    let msg;
+    if (info.tipo === 'non-disponibile') msg = `Oggi non sei disponibile${info.disp.nota ? ` (${esc(info.disp.nota)})` : ''}.`;
+    else if (info.tipo === 'saltato') msg = 'Hai saltato questo giorno: le sessioni sono state spostate.';
+    else if (info.esami.length) msg = '';
+    else if (app.oggi < app.inizio) msg = `Il piano inizia ${esc(dataLunga(app.inizio).toLowerCase())}.`;
+    else if (app.oggi > app.fine) msg = 'La sessione d\'esami è conclusa.';
+    else msg = 'Nessuna sessione oggi: giorno libero.';
+    if (msg) parti.push(`<p class="vuoto">${msg}</p>`);
+
+    const prossimo = prossimoGiornoDiStudio(app.oggi);
+    if (prossimo && !(info.esami.length && diffDays(app.oggi, prossimo) > 1)) {
+      const pi = infoGiorno(prossimo);
+      parti.push(`
+        <div class="prossimo">
+          <p class="prossimo__titolo">Prossimo giorno di studio · ${esc(dataLunga(prossimo).toLowerCase())}</p>
+          <ul class="sessioni">${pi.sessioni.map((b) => htmlSessione(b)).join('')}</ul>
+        </div>`);
+    }
+  }
+
+  const azioni = htmlAzioniGiorno(info);
+  if (azioni) parti.push(azioni);
+
+  box.innerHTML = parti.join('');
+  aggiornaRiepiloghi();
+}
+
+function prossimoGiornoDiStudio(da) {
+  for (let d = addDays(da, 1); d <= app.fine; d = addDays(d, 1)) {
+    if (sessioniDel(d).length) return d;
+  }
+  return null;
+}
+
+function aggiornaRiepiloghi() {
+  const info = infoGiorno(app.oggi);
+  $('#oggi-riepilogo').textContent = htmlRiepilogoGiorno(info);
+  for (const el of $$('[data-riepilogo]')) {
+    el.textContent = htmlRiepilogoGiorno(infoGiorno(el.dataset.riepilogo));
+  }
+}
+
+function renderSettimana({ conDettaglio = true } = {}) {
+  const lun = app.settimana;
+  const dom = addDays(lun, 6);
+  const stessoMese = parseISO(lun).getUTCMonth() === parseISO(dom).getUTCMonth();
+  const testo = stessoMese
+    ? `${fmtData(lun, { day: 'numeric' })} – ${fmtData(dom, { day: 'numeric', month: 'long', year: 'numeric' })}`
+    : `${fmtData(lun, { day: 'numeric', month: 'short' })} – ${fmtData(dom, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+  const settCorrente = lunediDi(app.oggi) === lun;
+  $('#sett-intervallo').textContent = settCorrente ? testo : `${testo}`;
+  $('#h-settimana').textContent = settCorrente ? 'Questa settimana'
+    : lun > app.oggi && diffDays(lunediDi(app.oggi), lun) === 7 ? 'Prossima settimana'
+      : lun < app.oggi && diffDays(lun, lunediDi(app.oggi)) === 7 ? 'Settimana scorsa' : 'Settimana';
+  $('#sett-oggi').hidden = settCorrente;
+
+  const celle = [];
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(lun, i);
+    const info = infoGiorno(d);
+    const classi = ['g', `g--${info.tipo}`];
+    if (d === app.oggi) classi.push('g--oggi');
+    if (d === app.selezionato) classi.push('g--sel');
+    if (d < app.oggi) classi.push('g--passato');
+    if (info.sessioni.length && info.fatte.length === info.sessioni.length) classi.push('g--completo');
+
+    const perMateria = new Map();
+    for (const b of info.sessioni) perMateria.set(b.materia, (perMateria.get(b.materia) ?? 0) + b.durata);
+    const segmenti = [...perMateria].map(([mid, min]) =>
+      `<i style="--c:${esc(app.materie.get(mid).colore)};flex-grow:${min}"></i>`).join('');
+
+    let nota = '';
+    let stileEsame = '';
+    if (info.esami.length) {
+      nota = 'Esame';
+      stileEsame = ` style="--c:${esc(info.esami[0].colore)}"`;
+    } else if (info.tipo === 'non-disponibile' || info.tipo === 'saltato') nota = '—';
+    else if (info.minuti) nota = fmtDurata(info.minuti);
+    else if (info.tipo === 'libero') nota = 'libero';
+
+    const etichetta = [
+      dataLunga(d),
+      info.esami.length ? `esame di ${info.esami.map((m) => m.nomeBreve ?? m.nome).join(', ')}` : '',
+      info.sessioni.length ? `${info.sessioni.length} sessioni, ${fmtDurata(info.minuti)}` : '',
+      info.tipo === 'non-disponibile' ? 'non disponibile' : '',
+      info.tipo === 'saltato' ? 'saltato' : '',
+      info.tipo === 'libero' ? 'giorno libero' : '',
+    ].filter(Boolean).join(', ');
+
+    celle.push(`
+      <button class="${classi.join(' ')}" type="button" data-giorno="${d}" aria-pressed="${d === app.selezionato}" aria-label="${esc(etichetta)}"${stileEsame}>
+        <span class="g__sett">${GIORNI_INIZIALI[i]}</span>
+        <span class="g__num">${parseISO(d).getUTCDate()}</span>
+        <span class="g__barra">${segmenti}</span>
+        <span class="g__nota">${nota}</span>
+      </button>`);
+  }
+  $('#settimana').innerHTML = celle.join('');
+  if (conDettaglio) renderDettaglioSettimana();
+}
+
+function renderDettaglioSettimana() {
+  const box = $('#sett-dettaglio');
+  const d = app.selezionato;
+  if (!d || d < app.settimana || d > addDays(app.settimana, 6)) {
+    box.innerHTML = '<p class="suggerimento">Tocca un giorno per vederne il dettaglio.</p>';
+    return;
+  }
+  box.innerHTML = `
+    <div class="dettaglio">
+      <div class="dettaglio__testa">
+        <h3>${esc(d === app.oggi ? `Oggi, ${dataLunga(d).toLowerCase()}` : dataLunga(d))}</h3>
+        <button class="icona-btn icona-btn--piccolo" type="button" data-azione="chiudi-dettaglio" aria-label="Chiudi dettaglio">${ICONE.chiudi}</button>
+      </div>
+      ${htmlDettaglioGiorno(d)}
+    </div>`;
+}
+
+function renderAvanzamento() {
+  const materie = [...app.materie.values()];
+  let tot = 0;
+  let fattiMin = 0;
+  const html = materie.map((m) => {
+    const st = statMateria(m);
+    tot += st.tot;
+    fattiMin += st.fattiMin;
+    const aperto = app.aperti.has(m.id);
+    const unita = m.unita ?? 'argomenti';
+    const parti = st.parti.length > 1
+      ? `<span class="mat__parti">${st.parti.map((p) => `${esc(p.nome)} ${p.fatti}/${p.totale}`).join(' · ')}</span>` : '';
+
+    const gruppi = new Map();
+    for (const x of st.argomenti) {
+      const p = x.a.parte ?? '';
+      if (!gruppi.has(p)) gruppi.set(p, []);
+      gruppi.get(p).push(x);
+    }
+    const lista = [...gruppi].map(([parte, voci]) => `
+      ${parte && gruppi.size > 1 ? `<li class="argomenti__parte">${esc(parte)}</li>` : ''}
+      ${voci.map((x) => {
+        const stato = x.fatto ? 'fatto' : x.inCorso ? 'in-corso' : 'da-fare';
+        const prossimo = x.blocchi.find((b) => !fatto(b.id));
+        const quando = prossimo ? quandoPianificato(prossimo.id) : null;
+        let meta = fmtDurata(x.minuti);
+        if (x.fatto) meta += ' · fatto';
+        else if (quando) meta += ` · ${dataMedia(quando)}`;
+        const inArrivo = x.a.disponibileDal && x.a.disponibileDal > app.oggi;
+        return `
+          <li>
+            <button class="arg arg--${stato}" type="button" data-azione="argomento" data-materia="${esc(m.id)}" data-argomento="${esc(x.a.id)}" aria-pressed="${x.fatto}">
+              <span class="arg__stato" aria-hidden="true">${x.fatto ? ICONE.spunta : ''}</span>
+              <span class="arg__titolo">${esc(x.a.titolo)}${inArrivo ? ` <span class="arg__arrivo">disponibile dal ${esc(dataCorta(x.a.disponibileDal))}</span>` : ''}</span>
+              <span class="arg__meta">${esc(meta)}</span>
+            </button>
+          </li>`;
+      }).join('')}`).join('');
+
+    return `
+      <details class="mat" style="--c:${esc(m.colore)}" data-materia="${esc(m.id)}"${aperto ? ' open' : ''}>
+        <summary class="mat__testa">
+          <span class="mat__riga">
+            <span class="mat__nome"><span class="pallino" aria-hidden="true"></span>${esc(m.nomeBreve ?? m.nome)}</span>
+            <span class="mat__conto"><strong>${st.argomentiFatti}</strong>/${st.argomenti.length} ${esc(unita)}</span>
+          </span>
+          <span class="barra" role="progressbar" aria-label="Avanzamento ${esc(m.nomeBreve ?? m.nome)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${st.perc}"><i style="width:${st.perc}%"></i></span>
+          <span class="mat__riga mat__riga--sotto">
+            <span>${st.perc}% · ${fmtDurata(st.fattiMin)} su ${fmtDurata(st.tot)}</span>
+            <span class="mat__apri">${aperto ? 'Chiudi' : 'Argomenti'}</span>
+          </span>
+          ${parti}
+        </summary>
+        <p class="mat__aiuto">Tocca un argomento per segnarlo tutto come fatto (o non fatto).</p>
+        <ul class="argomenti">${lista}</ul>
+      </details>`;
+  }).join('');
+
+  $('#avanzamento').innerHTML = html;
+  const perc = tot ? Math.round((fattiMin / tot) * 100) : 0;
+  $('#avanzamento-totale').textContent = `${perc}% complessivo`;
+}
+
+function renderLegenda() {
+  const materie = [...app.materie.values()].map((m) =>
+    `<span class="legenda__voce"><span class="pallino" style="--c:${esc(m.colore)}"></span>${esc(m.nomeBreve ?? m.nome)}</span>`).join('');
+  $('#legenda').innerHTML = `
+    <div class="legenda__riga">${materie}</div>
+    <div class="legenda__riga legenda__riga--simboli">
+      <span class="legenda__voce"><span class="simbolo simbolo--studio"></span>Studio</span>
+      <span class="legenda__voce"><span class="simbolo simbolo--ripasso"></span>Ripasso</span>
+      <span class="legenda__voce"><span class="simbolo simbolo--esame"></span>Esame</span>
+      <span class="legenda__voce"><span class="simbolo simbolo--libero"></span>Libero</span>
+      <span class="legenda__voce"><span class="simbolo simbolo--off"></span>Non disponibile</span>
+    </div>`;
+}
+
+function renderCalendario() {
+  const primo = minISO(app.inizio, app.oggi);
+  const da = (() => { const d = parseISO(primo); d.setUTCDate(1); return d.toISOString().slice(0, 10); })();
+  const mesi = [];
+  for (let m = da; m <= app.fine; ) {
+    mesi.push(m);
+    const d = parseISO(m);
+    d.setUTCMonth(d.getUTCMonth() + 1);
+    m = d.toISOString().slice(0, 10);
+  }
+
+  const html = mesi.map((inizioMese) => {
+    const d0 = parseISO(inizioMese);
+    const anno = d0.getUTCFullYear();
+    const mese = d0.getUTCMonth();
+    const giorniMese = new Date(Date.UTC(anno, mese + 1, 0)).getUTCDate();
+    const vuoti = weekday(inizioMese);
+    const celle = [];
+    for (let i = 0; i < vuoti; i++) celle.push('<span class="c c--vuota" aria-hidden="true"></span>');
+    for (let g = 1; g <= giorniMese; g++) {
+      const d = addDays(inizioMese, g - 1);
+      const info = infoGiorno(d);
+      const classi = ['c', `c--${info.tipo}`];
+      if (d === app.oggi) classi.push('c--oggi');
+      if (d < app.oggi) classi.push('c--passato');
+      if (info.sessioni.length && info.fatte.length === info.sessioni.length) classi.push('c--completo');
+      const fuori = d < app.inizio && !info.sessioni.length || d > app.fine;
+      if (fuori) classi.push('c--fuori');
+      let stile = '';
+      let segno = '';
+      if (info.esami.length) {
+        stile = ` style="--c:${esc(info.esami[0].colore)}"`;
+        segno = '<span class="c__esame">esame</span>';
+      } else {
+        const punti = info.sessioni.map((b) => {
+          const m = app.materie.get(b.materia);
+          return `<i class="${b.fase === 'ripasso' ? 'r' : ''}${fattaS(b) ? ' f' : ''}" style="--c:${esc(m.colore)}"></i>`;
+        }).join('');
+        segno = punti ? `<span class="c__punti">${punti}</span>` : '';
+      }
+      const etichetta = [
+        dataLunga(d),
+        info.esami.length ? `esame di ${info.esami.map((m) => m.nomeBreve ?? m.nome).join(', ')}` : '',
+        info.sessioni.length ? `${info.sessioni.length} sessioni` : '',
+        info.tipo === 'ripasso' ? 'ripasso' : '',
+        info.tipo === 'libero' ? 'giorno libero' : '',
+        info.tipo === 'non-disponibile' ? 'non disponibile' : '',
+        info.tipo === 'saltato' ? 'saltato' : '',
+      ].filter(Boolean).join(', ');
+      if (fuori) {
+        celle.push(`<span class="${classi.join(' ')}" aria-hidden="true"><span class="c__num">${g}</span></span>`);
+      } else {
+        celle.push(`<button class="${classi.join(' ')}" type="button" data-giorno="${d}" aria-label="${esc(etichetta)}"${stile}><span class="c__num">${g}</span>${segno}</button>`);
+      }
+    }
+    return `
+      <div class="mese">
+        <h3 class="mese__titolo">${esc(meseAnno(inizioMese))}</h3>
+        <div class="mese__griglia">
+          ${GIORNI_INIZIALI.map((x) => `<span class="mese__sett" aria-hidden="true">${x}</span>`).join('')}
+          ${celle.join('')}
+        </div>
+      </div>`;
+  }).join('');
+
+  $('#calendario').innerHTML = html;
+}
+
+function renderPiede() {
+  const snap = app.locale.snapshot;
+  const calcolato = snap?.calcolatoIl ? new Date(snap.calcolatoIl) : null;
+  const quando = calcolato
+    ? new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(calcolato)
+    : '—';
+  $('#piede').innerHTML = `
+    <p>Piano calcolato il ${esc(quando)}. I progressi sono salvati in questo browser: per vederli su un altro dispositivo usa <button class="link-btn" type="button" data-azione="apri-impostazioni">esporta e importa</button>.</p>`;
+}
+
+function renderTutto() {
+  renderTestata();
+  renderAvvisi();
+  renderEsami();
+  renderOggi();
+  renderSettimana();
+  renderAvanzamento();
+  renderLegenda();
+  renderCalendario();
+  renderPiede();
+  const dlg = $('#dialogo-giorno');
+  if (dlg.open && dlg.dataset.giorno) riempiDialogoGiorno(dlg.dataset.giorno);
+}
+
+/** Dopo una spunta: aggiorna tutto tranne le liste in cui si è appena cliccato (per non perdere il focus). */
+function aggiornaDopoSpunta() {
+  for (const input of $$('input[data-blocchi]')) {
+    const ok = input.dataset.blocchi.split(' ').every(fatto);
+    input.checked = ok;
+    input.closest('.sessione')?.classList.toggle('sessione--fatta', ok);
+  }
+  renderAvvisi();
+  renderEsami();
+  renderAvanzamento();
+  renderCalendario();
+  // Settimana: ridisegno solo le celle, il dettaglio resta com'è (checkbox già sincronizzate sopra).
+  renderSettimana({ conDettaglio: false });
+  aggiornaRiepiloghi();
+  const tuttoFatto = $('#oggi-contenuto .complimenti');
+  const info = infoGiorno(app.oggi);
+  const completo = info.sessioni.length && info.fatte.length === info.sessioni.length;
+  if (completo && !tuttoFatto) {
+    $('#oggi-contenuto > .sessioni')?.insertAdjacentHTML('afterend', '<p class="complimenti">Tutto fatto per oggi.</p>');
+  } else if (!completo && tuttoFatto) {
+    tuttoFatto.remove();
+  }
+}
+
+/* =========================================================================
+   Dialoghi
+   ========================================================================= */
+
+function apriDialogo(dlg) {
+  if (dlg.open) return;
+  if (typeof dlg.showModal === 'function') dlg.showModal();
+  else dlg.setAttribute('open', '');
+  document.documentElement.classList.add('bloccato');
+}
+
+function chiudiDialogo(dlg) {
+  if (!dlg.open) return;
+  dlg.classList.add('in-chiusura');
+  const fine = () => {
+    dlg.classList.remove('in-chiusura');
+    if (typeof dlg.close === 'function') dlg.close();
+    else dlg.removeAttribute('open');
+  };
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) fine();
+  else setTimeout(fine, 160);
+}
+
+function riempiDialogoGiorno(data) {
+  const dlg = $('#dialogo-giorno');
+  dlg.dataset.giorno = data;
+  $('#dg-titolo').textContent = data === app.oggi ? `Oggi, ${dataLunga(data).toLowerCase()}` : dataLunga(data);
+  $('#dg-corpo').innerHTML = htmlDettaglioGiorno(data);
+}
+
+function apriGiorno(data) {
+  riempiDialogoGiorno(data);
+  apriDialogo($('#dialogo-giorno'));
+}
+
+function renderImpostazioni() {
+  const tema = app.locale.tema;
+  const saltati = [...app.locale.saltati].sort();
+  const puoCondividere = typeof navigator.canShare === 'function'
+    && navigator.canShare({ files: [new File(['{}'], 'x.json', { type: 'application/json' })] });
+
+  $('#di-corpo').innerHTML = `
+    <section class="imp">
+      <h3>Aspetto</h3>
+      <div class="segmenti" role="radiogroup" aria-label="Tema">
+        ${TEMI.map((t) => `<button type="button" role="radio" aria-checked="${t === tema}" data-azione="tema" data-tema="${t}">${t === 'light' ? ICONE.sole : t === 'dark' ? ICONE.luna : ICONE.auto}<span>${maiuscola(NOMI_TEMA[t])}</span></button>`).join('')}
+      </div>
+    </section>
+
+    <section class="imp">
+      <h3>Progressi su più dispositivi</h3>
+      <p class="imp__testo">Le spunte e i giorni saltati restano solo in questo browser. Per portarli su un altro dispositivo, esportali qui e importali là: l'importazione <strong>unisce</strong> i progressi, non cancella niente.</p>
+      <div class="azioni azioni--griglia">
+        <button class="btn btn--secondario" type="button" data-azione="esporta-file">${ICONE.scarica}<span>Scarica file</span></button>
+        <button class="btn btn--secondario" type="button" data-azione="copia-codice">${ICONE.copia}<span>Copia codice</span></button>
+        ${puoCondividere ? `<button class="btn btn--secondario" type="button" data-azione="condividi">${ICONE.condividi}<span>Condividi</span></button>` : ''}
+        <label class="btn btn--secondario">${ICONE.carica}<span>Importa file</span><input type="file" accept="application/json,.json,.txt" data-azione="importa-file" hidden></label>
+      </div>
+      <label class="campo">
+        <span class="campo__etichetta">Oppure incolla qui un codice</span>
+        <textarea id="codice-import" rows="3" spellcheck="false" autocomplete="off" placeholder="PS1…"></textarea>
+      </label>
+      <div class="azioni"><button class="btn btn--primario" type="button" data-azione="importa-codice">Importa codice</button></div>
+    </section>
+
+    <section class="imp">
+      <h3>Piano</h3>
+      <p class="imp__testo">Se sei rimasto indietro, ridistribuisci il lavoro che manca a partire da oggi. Le sessioni già fatte non si spostano.</p>
+      <div class="azioni"><button class="btn btn--secondario" type="button" data-azione="ricalcola">${ICONE.ricalcola}<span>Ricalcola da oggi</span></button></div>
+      ${saltati.length ? `
+        <p class="imp__testo">Giorni saltati:</p>
+        <ul class="saltati">
+          ${saltati.map((d) => `<li><span>${esc(dataLunga(d))}</span>${d >= app.oggi ? `<button class="testo-btn" type="button" data-azione="ripristina" data-giorno="${d}">Ripristina</button>` : ''}</li>`).join('')}
+        </ul>` : ''}
+    </section>
+
+    <section class="imp imp--pericolo">
+      <h3>Dati</h3>
+      <p class="imp__testo">Cancella tutte le spunte e i giorni saltati salvati in questo browser.</p>
+      <div class="azioni"><button class="btn btn--pericolo" type="button" data-azione="azzera">Azzera progressi</button></div>
+    </section>`;
+}
+
+/* =========================================================================
+   Esporta / importa
+   ========================================================================= */
+
+function datiExport() {
+  return {
+    app: 'piano-studi',
+    versione: VERSIONE_EXPORT,
+    esportatoIl: new Date().toISOString(),
+    fatti: app.locale.fatti,
+    saltati: app.locale.saltati,
+    snapshot: app.locale.snapshot,
+  };
+}
+
+async function comprimi(testo) {
+  const dati = new TextEncoder().encode(testo);
+  if (typeof CompressionStream === 'function') {
+    try {
+      const stream = new Blob([dati]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+      const buf = new Uint8Array(await new Response(stream).arrayBuffer());
+      return `PS1z.${base64url(buf)}`;
+    } catch { /* si ripiega sul formato non compresso */ }
+  }
+  return `PS1j.${base64url(dati)}`;
+}
+
+async function decomprimi(codice) {
+  const pulito = codice.replace(/\s+/g, '');
+  const [testa, corpo] = [pulito.slice(0, 5), pulito.slice(5)];
+  if (testa === 'PS1j.') return new TextDecoder().decode(daBase64url(corpo));
+  if (testa === 'PS1z.') {
+    if (typeof DecompressionStream !== 'function') throw new Error('Questo browser non sa leggere codici compressi: usa il file.');
+    const stream = new Blob([daBase64url(corpo)]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return await new Response(stream).text();
+  }
+  if (pulito.startsWith('{')) return pulito;
+  throw new Error('Codice non riconosciuto.');
+}
+
+function base64url(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function daBase64url(s) {
+  const b = atob(s.replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(b, (c) => c.charCodeAt(0));
+}
+
+function nomeFileExport() {
+  return `piano-studi-progressi-${app.oggi}.json`;
+}
+
+function importa(testo) {
+  let dati;
+  try { dati = JSON.parse(testo.replace(/^\uFEFF/, '').trim()); } catch { throw new Error('Il contenuto non è valido.'); }
+  if (dati?.app !== 'piano-studi' || typeof dati.fatti !== 'object') throw new Error('Questo non sembra un file di progressi del piano.');
+
+  const prima = copiaStato();
+  let nuovi = 0;
+  for (const [id, v] of Object.entries(dati.fatti ?? {})) {
+    const attuale = app.locale.fatti[id];
+    if (v && !attuale) { app.locale.fatti[id] = v; nuovi++; }
+    else if (v && typeof attuale === 'string' && typeof v === 'string' && v < attuale) app.locale.fatti[id] = v;
+    else if (v === false && attuale === undefined) app.locale.fatti[id] = false;
+  }
+  const saltatiIn = Array.isArray(dati.saltati)
+    ? dati.saltati.filter((d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) : [];
+  const saltatiQui = [...app.locale.saltati];
+  const saltati = new Set([...saltatiQui, ...saltatiIn]);
+  const nuoviSaltati = saltati.size - saltatiQui.length;
+  app.locale.saltati = [...saltati].sort();
+
+  // Si tiene il calendario più recente, se riguarda lo stesso piano.
+  const snapIn = dati.snapshot;
+  const snapQui = app.locale.snapshot;
+  let pianoImportato = false;
+  if (snapIn?.hash === app.hash && snapIn.assegnazioni
+    && (!snapQui || snapQui.hash !== app.hash || snapIn.calcolatoIl > snapQui.calcolatoIl)) {
+    app.locale.snapshot = snapIn;
+    pianoImportato = true;
+    salvaLocale();
+    indicizza();
+  }
+  // Il piano scelto deve rispettare tutti i giorni saltati, di entrambi i dispositivi.
+  const saltatiDelPiano = new Set(pianoImportato ? saltatiIn : saltatiQui);
+  const mancano = app.locale.saltati.some((d) => !saltatiDelPiano.has(d));
+  if (nuoviSaltati > 0 || mancano || app.locale.snapshot?.hash !== app.hash) {
+    ricalcola(app.oggi);
+  } else {
+    salvaLocale();
+  }
+  aggiornaDisponibilita();
+  renderTutto();
+  toast(`Importato: ${nuovi} ${nuovi === 1 ? 'nuova spunta' : 'nuove spunte'}${nuoviSaltati ? `, ${nuoviSaltati} giorni saltati` : ''}.`, {
+    azione: 'Annulla',
+    onAzione: () => ripristinaStato(prima, 'Importazione annullata.'),
+  });
+}
+
+/* =========================================================================
+   Azioni
+   ========================================================================= */
+
+/**
+ * Annulla un'azione tornando allo stato `prima`.
+ * Con `tieniSpunte` le spunte fatte dopo l'azione non vengono perse
+ * (serve per annullare salti e ricalcoli, che non toccano le spunte).
+ */
+function ripristinaStato(prima, messaggio, { tieniSpunte = false } = {}) {
+  const tema = app.locale.tema;
+  const fatti = app.locale.fatti;
+  app.locale = { ...prima, tema };
+  if (tieniSpunte) app.locale.fatti = fatti;
+  salvaLocale();
+  aggiornaDisponibilita();
+  indicizza();
+  renderTutto();
+  if ($('#dialogo-impostazioni').open) renderImpostazioni();
+  if (messaggio) toast(messaggio);
+}
+
+function saltaGiorno(data) {
+  const prima = copiaStato();
+  if (!app.locale.saltati.includes(data)) app.locale.saltati.push(data);
+  ricalcola(maxISO(data, app.oggi));
+  renderTutto();
+  const quale = data === app.oggi ? 'Oggi saltato' : `${dataLunga(data)} saltato`;
+  toast(`${quale}: le sessioni sono state spostate in avanti.`, {
+    azione: 'Annulla',
+    onAzione: () => ripristinaStato(prima, 'Ripristinato.', { tieniSpunte: true }),
+  });
+}
+
+function ripristinaGiorno(data) {
+  const prima = copiaStato();
+  app.locale.saltati = app.locale.saltati.filter((d) => d !== data);
+  ricalcola(maxISO(data, app.oggi));
+  renderTutto();
+  if ($('#dialogo-impostazioni').open) renderImpostazioni();
+  toast(`${dataLunga(data)} è di nuovo disponibile.`, {
+    azione: 'Annulla',
+    onAzione: () => ripristinaStato(prima, '', { tieniSpunte: true }),
+  });
+}
+
+function ricalcolaDaOggi() {
+  const prima = copiaStato();
+  const indietro = rimasteIndietro().length;
+  ricalcola(app.oggi);
+  renderTutto();
+  toast(indietro ? `Piano ricalcolato: ${indietro} ${indietro === 1 ? 'sessione ridistribuita' : 'sessioni ridistribuite'}.` : 'Piano ricalcolato da oggi.', {
+    azione: 'Annulla',
+    onAzione: () => ripristinaStato(prima, '', { tieniSpunte: true }),
+  });
+}
+
+function toggleArgomento(materiaId, argomentoId) {
+  const m = app.materie.get(materiaId);
+  const blocchi = app.blocchi.filter((b) => b.materia === materiaId && b.argomento === argomentoId);
+  if (!blocchi.length) return;
+  const prima = copiaStato();
+  const tutti = blocchi.every((b) => fatto(b.id));
+  for (const b of blocchi) impostaFatto(b.id, !tutti);
+  salvaLocale();
+  if (ciSonoBlocchiOrfani()) ricalcola(app.oggi);
+  renderTutto();
+  const a = (m.argomenti ?? []).find((x) => x.id === argomentoId);
+  toast(`${tutti ? 'Da fare' : 'Fatto'}: ${a?.titolo ?? ''}`, {
+    azione: 'Annulla',
+    onAzione: () => ripristinaStato(prima),
+  });
+}
+
+function cambiaTema(tema) {
+  app.locale.tema = TEMI.includes(tema) ? tema : 'auto';
+  salvaLocale();
+  applicaTema();
+  renderTestata();
+  if ($('#dialogo-impostazioni').open) {
+    for (const b of $$('[data-azione="tema"]')) b.setAttribute('aria-checked', String(b.dataset.tema === app.locale.tema));
+  }
+}
+
+function applicaTema() {
+  const t = app.locale.tema;
+  document.documentElement.dataset.theme = t;
+  const scuro = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  for (const meta of $$('meta[name="theme-color"]')) meta.setAttribute('content', scuro ? '#141414' : '#fafaf9');
+}
+
+async function gestisciAzione(el, evento) {
+  const azione = el.dataset.azione;
+  switch (azione) {
+    case 'salta': saltaGiorno(el.dataset.giorno); break;
+    case 'ripristina': ripristinaGiorno(el.dataset.giorno); break;
+    case 'ricalcola': ricalcolaDaOggi(); break;
+    case 'argomento': toggleArgomento(el.dataset.materia, el.dataset.argomento); break;
+    case 'chiudi-dettaglio':
+      app.selezionato = null;
+      renderSettimana();
+      break;
+    case 'tema': cambiaTema(el.dataset.tema); break;
+    case 'apri-impostazioni':
+      renderImpostazioni();
+      apriDialogo($('#dialogo-impostazioni'));
+      break;
+    case 'esporta-file': {
+      const blob = new Blob([JSON.stringify(datiExport(), null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = Object.assign(document.createElement('a'), { href: url, download: nomeFileExport() });
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast('File dei progressi scaricato.');
+      break;
+    }
+    case 'condividi': {
+      const file = new File([JSON.stringify(datiExport())], nomeFileExport(), { type: 'application/json' });
+      try {
+        await navigator.share({ files: [file], title: 'Progressi piano di studi' });
+      } catch (e) {
+        if (e?.name !== 'AbortError') toast('Condivisione non riuscita.');
+      }
+      break;
+    }
+    case 'copia-codice': {
+      const codice = await comprimi(JSON.stringify(datiExport()));
+      try {
+        await navigator.clipboard.writeText(codice);
+        toast('Codice copiato: incollalo nelle impostazioni dell\'altro dispositivo.');
+      } catch {
+        const area = $('#codice-import');
+        area.value = codice;
+        area.select();
+        toast('Copia il codice selezionato qui sotto.');
+      }
+      break;
+    }
+    case 'importa-codice': {
+      const testo = $('#codice-import').value.trim();
+      if (!testo) { toast('Incolla prima un codice.'); break; }
+      try {
+        importa(await decomprimi(testo));
+        $('#codice-import').value = '';
+      } catch (e) {
+        toast(e.message || 'Codice non valido.');
+      }
+      break;
+    }
+    case 'importa-file': {
+      if (evento.type !== 'change') break;
+      const file = el.files?.[0];
+      if (!file) break;
+      try {
+        const testo = (await file.text()).replace(/^\uFEFF/, '').trim();
+        importa(testo.startsWith('PS1') ? await decomprimi(testo) : testo);
+      } catch (e) {
+        toast(e.message || 'File non valido.');
+      }
+      el.value = '';
+      break;
+    }
+    case 'azzera': {
+      if (!confirm('Vuoi davvero cancellare tutte le spunte e i giorni saltati salvati in questo browser?')) break;
+      const prima = copiaStato();
+      app.locale = { ...statoVuoto(), tema: app.locale.tema };
+      ricalcola(maxISO(app.inizio, app.oggi));
+      renderTutto();
+      renderImpostazioni();
+      toast('Progressi azzerati.', { azione: 'Annulla', onAzione: () => ripristinaStato(prima) });
+      break;
+    }
+    default: break;
+  }
+}
+
+/* =========================================================================
+   Toast
+   ========================================================================= */
+
+let timerToast = null;
+function toast(testo, { azione, onAzione, durata = 5000 } = {}) {
+  const el = $('#toast');
+  $('.toast__testo', el).textContent = testo;
+  const btn = $('.toast__azione', el);
+  btn.hidden = !azione;
+  btn.textContent = azione ?? '';
+  btn.onclick = azione ? () => { nascondiToast(); onAzione?.(); } : null;
+  el.hidden = false;
+  requestAnimationFrame(() => el.classList.add('toast--visibile'));
+  clearTimeout(timerToast);
+  timerToast = setTimeout(nascondiToast, durata);
+}
+
+function nascondiToast() {
+  const el = $('#toast');
+  el.classList.remove('toast--visibile');
+  clearTimeout(timerToast);
+  timerToast = setTimeout(() => { el.hidden = true; }, 200);
+}
+
+/* =========================================================================
+   Eventi
+   ========================================================================= */
+
+function collegaEventi() {
+  document.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.matches('input[data-blocchi]')) {
+      for (const id of t.dataset.blocchi.split(' ')) impostaFatto(id, t.checked);
+      salvaLocale();
+      if (ciSonoBlocchiOrfani()) {
+        ricalcola(app.oggi);
+        renderTutto();
+      } else {
+        aggiornaDopoSpunta();
+      }
+    } else if (t.matches('[data-azione="importa-file"]')) {
+      gestisciAzione(t, e);
+    }
+  });
+
+  document.addEventListener('click', (e) => {
+    const azione = e.target.closest('[data-azione]');
+    if (azione && azione.tagName !== 'INPUT' && azione.tagName !== 'LABEL') {
+      gestisciAzione(azione, e);
+      return;
+    }
+    const giornoSett = e.target.closest('#settimana [data-giorno]');
+    if (giornoSett) {
+      const d = giornoSett.dataset.giorno;
+      app.selezionato = app.selezionato === d ? null : d;
+      renderSettimana();
+      return;
+    }
+    const giornoCal = e.target.closest('#calendario [data-giorno]');
+    if (giornoCal) {
+      apriGiorno(giornoCal.dataset.giorno);
+      return;
+    }
+    if (e.target.closest('[data-chiudi]')) {
+      chiudiDialogo(e.target.closest('dialog'));
+    }
+  });
+
+  // Tocco sullo sfondo del dialogo = chiudi.
+  for (const dlg of $$('dialog')) {
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) chiudiDialogo(dlg); });
+    dlg.addEventListener('cancel', (e) => { e.preventDefault(); chiudiDialogo(dlg); });
+    dlg.addEventListener('close', () => {
+      if (!$$('dialog').some((d) => d.open)) document.documentElement.classList.remove('bloccato');
+    });
+  }
+
+  // Ricorda quali materie sono aperte nell'avanzamento.
+  $('#avanzamento').addEventListener('toggle', (e) => {
+    const d = e.target;
+    if (!d.matches?.('details.mat')) return;
+    if (d.open) app.aperti.add(d.dataset.materia);
+    else app.aperti.delete(d.dataset.materia);
+    const apri = $('.mat__apri', d);
+    if (apri) apri.textContent = d.open ? 'Chiudi' : 'Argomenti';
+  }, true);
+
+  $('#btn-tema').addEventListener('click', () => {
+    const i = TEMI.indexOf(app.locale.tema);
+    cambiaTema(TEMI[(i + 1) % TEMI.length]);
+    toast(`Tema ${NOMI_TEMA[app.locale.tema]}.`, { durata: 1800 });
+  });
+  $('#btn-impostazioni').addEventListener('click', () => {
+    renderImpostazioni();
+    apriDialogo($('#dialogo-impostazioni'));
+  });
+
+  const spostaSettimana = (n) => {
+    app.settimana = addDays(app.settimana, 7 * n);
+    renderSettimana();
+  };
+  $('#sett-prec').addEventListener('click', () => spostaSettimana(-1));
+  $('#sett-succ').addEventListener('click', () => spostaSettimana(1));
+  $('#sett-oggi').addEventListener('click', () => {
+    app.settimana = lunediDi(app.oggi);
+    renderSettimana();
+  });
+
+  // Scorrimento orizzontale sulla striscia della settimana.
+  let x0 = null;
+  let y0 = null;
+  const striscia = $('#settimana');
+  striscia.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  striscia.addEventListener('touchend', (e) => {
+    if (x0 === null) return;
+    const dx = e.changedTouches[0].clientX - x0;
+    const dy = e.changedTouches[0].clientY - y0;
+    x0 = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) spostaSettimana(dx < 0 ? 1 : -1);
+  }, { passive: true });
+
+  matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applicaTema);
+
+  // Un'altra scheda ha salvato dei progressi: si ricarica lo stato per non sovrascriverli.
+  window.addEventListener('storage', (e) => {
+    if (e.key !== CHIAVE) return;
+    app.locale = caricaLocale();
+    applicaTema();
+    aggiornaDisponibilita();
+    if (app.locale.snapshot?.hash === app.hash) indicizza();
+    else ricalcola(maxISO(app.inizio, app.oggi));
+    renderTutto();
+  });
+
+  // Se la pagina resta aperta oltre la mezzanotte, si aggiorna da sola.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || app.oggiForzato) return;
+    const nuovo = oggiISO();
+    if (nuovo !== app.oggi) {
+      const settCorrente = app.settimana === lunediDi(app.oggi);
+      app.oggi = nuovo;
+      if (settCorrente) app.settimana = lunediDi(nuovo);
+      renderTutto();
+    }
+  });
+}
+
+/* =========================================================================
+   Avvio
+   ========================================================================= */
+
+function leggiOggiForzato() {
+  const p = new URLSearchParams(location.search).get('oggi');
+  if (p && /^\d{4}-\d{2}-\d{2}$/.test(p) && addDays(p, 0) === p) {
+    app.oggi = p;
+    app.oggiForzato = true;
+  }
+}
+
+function mostraErrore(msg) {
+  $('#avvisi').innerHTML = `<div class="avviso avviso--attenzione">${ICONE.avviso}<p>${msg}</p></div>`;
+  for (const s of $$('.sezione')) s.hidden = true;
+}
+
+async function avvia() {
+  leggiOggiForzato();
+  app.locale = caricaLocale();
+  applicaTema();
+
+  // Icone statiche
+  $('#btn-impostazioni').innerHTML = ICONE.regola;
+  $('#sett-prec').innerHTML = ICONE.sx;
+  $('#sett-succ').innerHTML = ICONE.dx;
+  for (const b of $$('[data-chiudi]')) b.innerHTML = ICONE.chiudi;
+  $('#data-oggi').textContent = dataLunga(app.oggi);
+
+  let piano;
+  try {
+    const r = await fetch('piano.json', { cache: 'no-cache' });
+    if (!r.ok) throw new Error(String(r.status));
+    piano = await r.json();
+  } catch (e) {
+    const locale = location.protocol === 'file:';
+    mostraErrore(locale
+      ? 'Non riesco a leggere <code>piano.json</code> aprendo il file direttamente: apri la pagina dal sito pubblicato.'
+      : 'Non riesco a caricare il piano. Controlla la connessione e ricarica la pagina.');
+    $('#pagina').removeAttribute('aria-busy');
+    return;
+  }
+
+  if (!Array.isArray(piano?.materie)) {
+    mostraErrore('Il file del piano non è valido.');
+    $('#pagina').removeAttribute('aria-busy');
+    return;
+  }
+
+  preparaPiano(piano);
+  let aggiornato = false;
+  if (!app.locale.snapshot) {
+    ricalcola(maxISO(app.inizio, app.oggi));
+  } else if (app.locale.snapshot.hash !== app.hash) {
+    ricalcola(maxISO(app.inizio, app.oggi));
+    aggiornato = true;
+  } else {
+    indicizza();
+  }
+
+  app.settimana = lunediDi(app.oggi);
+  collegaEventi();
+  renderTutto();
+  $('#pagina').removeAttribute('aria-busy');
+  document.documentElement.classList.add('pronto');
+  if (aggiornato) toast('Il piano è stato aggiornato: sessioni ricalcolate da oggi.');
+
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+}
+
+avvia();

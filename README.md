@@ -1,0 +1,36 @@
+# Piano di studi
+
+Una pagina web personale per organizzare la sessione d'esami universitaria: tiene insieme le date degli appelli, il lavoro che manca per ogni materia e il tempo davvero disponibile, giorno per giorno.
+
+**Sito:** https://rikicraftyt.github.io/piano-studi/
+
+Pensata per essere usata soprattutto dal telefono, ma comoda anche da computer. Si può aggiungere alla schermata Home come un'app e funziona anche offline.
+
+## Materie della sessione
+
+| Materia | Colore |
+|---|---|
+| Analisi 2 | blu |
+| Fisica 2 | viola |
+| Elettrotecnica ed Elettronica | verde acqua |
+| Economia e Organizzazione d'Impresa | corallo |
+| Legislazione aeronautica, Fattori umani e Sicurezza | rosa |
+
+Ogni materia ha un colore fisso, usato ovunque nella pagina.
+
+## Cosa fa
+
+- **Conto alla rovescia degli esami** — una scheda per materia con i giorni che mancano, il tipo di prova, la data e gli eventuali appelli alternativi.
+- **Oggi** — le sessioni di studio del giorno, con argomento, durata e tipo di attività (teoria, esercizi, quiz, ripasso). Si spuntano man mano e le spunte restano salvate.
+- **Settimana** — una striscia di sette giorni colorata in base alle materie in programma; toccando un giorno se ne vede il dettaglio.
+- **Avanzamento** — una barra per materia (capitoli, lezioni, pacchetti di slide…) che si aggiorna con le spunte, con l'elenco degli argomenti.
+- **Calendario completo** — tutti i giorni fino all'ultimo esame, con giorni di studio, di ripasso, liberi e non disponibili.
+- **Piano che si adatta** — se un giorno salta, il lavoro rimasto viene ridistribuito sui giorni successivi rispettando le date degli esami, le ore disponibili e i giorni in cui non si può studiare. Ogni modifica si può annullare.
+- **Più dispositivi** — i progressi si possono esportare e importare (file o codice da copiare) per passarli dal telefono al computer e viceversa.
+- **Tema chiaro e scuro**, automatico o a scelta.
+
+## Come è fatto
+
+Un sito statico in HTML, CSS e JavaScript, senza framework. Il piano (materie, esami, argomenti, ore disponibili) sta in un unico file di dati separato dalla logica; le sessioni giorno per giorno vengono calcolate a partire da quei dati.
+
+I progressi restano nel browser di chi usa la pagina: non vengono inviati da nessuna parte.

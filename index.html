@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="it" data-theme="auto">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Piano di studi</title>
+  <meta name="description" content="Piano di studio personale per la sessione d'esami: conto alla rovescia, sessioni del giorno, settimana, avanzamento e calendario.">
+  <meta name="theme-color" content="#fafaf9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#141414" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Piano studi">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+  <script>
+    // Applica il tema salvato prima del primo disegno, per evitare lampi.
+    try {
+      var t = JSON.parse(localStorage.getItem('piano-studi:v1') || '{}').tema;
+      if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+    } catch (e) {}
+  </script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <a class="salta-link" href="#oggi">Vai a oggi</a>
+
+  <header class="testata">
+    <div class="testata__testo">
+      <p class="testata__sopra" id="titolo-piano">Piano di studi</p>
+      <h1 class="testata__data" id="data-oggi">&nbsp;</h1>
+    </div>
+    <div class="testata__azioni">
+      <button class="icona-btn" id="btn-tema" type="button" aria-label="Cambia tema"></button>
+      <button class="icona-btn" id="btn-impostazioni" type="button" aria-label="Impostazioni e sincronizzazione"></button>
+    </div>
+  </header>
+
+  <main class="pagina" id="pagina" aria-busy="true">
+    <div class="avvisi" id="avvisi" aria-live="polite"></div>
+
+    <section class="sezione area-esami" aria-labelledby="h-esami">
+      <div class="sezione__testa">
+        <h2 id="h-esami">Esami</h2>
+      </div>
+      <div class="esami" id="esami"></div>
+    </section>
+
+    <section class="sezione area-oggi" id="oggi" aria-labelledby="h-oggi">
+      <div class="sezione__testa">
+        <h2 id="h-oggi">Oggi</h2>
+        <p class="sezione__nota" id="oggi-riepilogo"></p>
+      </div>
+      <div id="oggi-contenuto"></div>
+    </section>
+
+    <section class="sezione area-settimana" aria-labelledby="h-settimana">
+      <div class="sezione__testa">
+        <h2 id="h-settimana">Questa settimana</h2>
+        <div class="naviga" role="group" aria-label="Cambia settimana">
+          <button class="icona-btn icona-btn--piccolo" id="sett-prec" type="button" aria-label="Settimana precedente"></button>
+          <button class="testo-btn" id="sett-oggi" type="button">Oggi</button>
+          <button class="icona-btn icona-btn--piccolo" id="sett-succ" type="button" aria-label="Settimana successiva"></button>
+        </div>
+      </div>
+      <p class="sezione__sotto" id="sett-intervallo"></p>
+      <div class="settimana" id="settimana" role="group" aria-label="Giorni della settimana"></div>
+      <div class="dettaglio-giorno" id="sett-dettaglio" aria-live="polite"></div>
+    </section>
+
+    <section class="sezione area-avanzamento" aria-labelledby="h-avanzamento">
+      <div class="sezione__testa">
+        <h2 id="h-avanzamento">Avanzamento</h2>
+        <p class="sezione__nota" id="avanzamento-totale"></p>
+      </div>
+      <div class="avanzamento" id="avanzamento"></div>
+    </section>
+
+    <section class="sezione area-calendario" aria-labelledby="h-calendario">
+      <div class="sezione__testa">
+        <h2 id="h-calendario">Calendario completo</h2>
+      </div>
+      <div class="legenda" id="legenda"></div>
+      <div class="calendario" id="calendario"></div>
+    </section>
+
+    <footer class="piede" id="piede"></footer>
+  </main>
+
+  <dialog class="foglio" id="dialogo-giorno" aria-labelledby="dg-titolo">
+    <div class="foglio__testa">
+      <h2 id="dg-titolo"></h2>
+      <button class="icona-btn" type="button" data-chiudi aria-label="Chiudi"></button>
+    </div>
+    <div class="foglio__corpo" id="dg-corpo"></div>
+  </dialog>
+
+  <dialog class="foglio" id="dialogo-impostazioni" aria-labelledby="di-titolo">
+    <div class="foglio__testa">
+      <h2 id="di-titolo">Impostazioni</h2>
+      <button class="icona-btn" type="button" data-chiudi aria-label="Chiudi"></button>
+    </div>
+    <div class="foglio__corpo" id="di-corpo"></div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+    <span class="toast__testo"></span>
+    <button class="toast__azione" type="button" hidden></button>
+  </div>
+
+  <noscript><p class="noscript">Questa pagina ha bisogno di JavaScript.</p></noscript>
+</body>
+</html>
