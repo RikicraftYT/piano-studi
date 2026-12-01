@@ -1,6 +1,6 @@
 const { chromium, devices } = require('playwright');
 const RADICE = require('path').resolve(__dirname, '..') + '/';
-const OUT = __dirname;
+const OUT = require('os').tmpdir(); // screenshot di controllo, fuori dal progetto
 const URL = process.env.BASE || 'http://localhost:8765/';
 const errs = [];
 const ok = (cond, msg) => { console.log(cond ? 'PASS' : 'FAIL', msg); if (!cond) process.exitCode = 1; };
