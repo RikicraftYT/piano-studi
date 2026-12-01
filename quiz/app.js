@@ -98,6 +98,7 @@ import { caricaIndice, sessioneScelta, urlSessione, leggiTema, salvaTema, leggiS
   });
   let allSettings = store('quiz-settings') || {};
   let history = store('quiz-history') || [];
+  const vuotiVoluti = new Set(); // materie in cui si è appena premuto "Deseleziona tutti"
   function settingsFor(sk) {
     const all = SUBJECTS[sk].topics;
     const s = allSettings[sk] || {};
@@ -106,7 +107,8 @@ import { caricaIndice, sessioneScelta, urlSessione, leggiTema, salvaTema, leggiS
       level: ['all', 'F', 'M', 'D'].includes(s.level) ? s.level : 'all',
       size: SIZES.includes(s.size) ? s.size : 10,
     };
-    if (!out.topics.length) out.topics = all.slice();
+    // Nessun argomento scelto: si torna a tutti, salvo subito dopo "Deseleziona tutti".
+    if (!out.topics.length && !vuotiVoluti.has(sk)) out.topics = all.slice();
     allSettings[sk] = out;
     return out;
   }
@@ -249,7 +251,10 @@ import { caricaIndice, sessioneScelta, urlSessione, leggiTema, salvaTema, leggiS
         <section>
           <div class="q-sec-head">
             <h2>Argomenti <span class="q-muted q-small">${st.topics.length} di ${S.topics.length} selezionati</span></h2>
-            ${allOn ? '' : '<button type="button" class="q-link" id="toggleAll">Seleziona tutti</button>'}
+            <div class="q-sel-azioni">
+              ${allOn ? '' : '<button type="button" class="q-link" id="toggleAll">Seleziona tutti</button>'}
+              ${st.topics.length ? '<button type="button" class="q-link" id="noneAll">Deseleziona tutti</button>' : ''}
+            </div>
           </div>
           <div class="q-topics" aria-label="Argomenti">
             ${S.topics.map((tid, i) => {
@@ -278,8 +283,8 @@ import { caricaIndice, sessioneScelta, urlSessione, leggiTema, salvaTema, leggiS
             </div>
           </div>
           <div class="q-start">
-            <div class="q-start-info">Il quiz pesca <b>${st.size}</b> domande${st.topics.length > 1 ? ', ripartite tra gli argomenti scelti,' : ''} da <b>${avail}</b> disponibili${st.level === 'all' ? '' : ` (solo livello ${LEVELS[st.level].toLowerCase()})`}.</div>
-            <button class="q-btn" type="button" id="startBtn">Inizia il quiz →</button>
+            ${!st.topics.length ? '<div class="q-start-info">Scegli almeno un argomento per iniziare.</div>' : `<div class="q-start-info">Il quiz pesca <b>${st.size}</b> domande${st.topics.length > 1 ? ', ripartite tra gli argomenti scelti,' : ''} da <b>${avail}</b> disponibili${st.level === 'all' ? '' : ` (solo livello ${LEVELS[st.level].toLowerCase()})`}.</div>`}
+            <button class="q-btn" type="button" id="startBtn"${st.topics.length ? '' : ' disabled'}>Inizia il quiz →</button>
           </div>
         </section>
 
@@ -289,13 +294,15 @@ import { caricaIndice, sessioneScelta, urlSessione, leggiTema, salvaTema, leggiS
     document.getElementById('back').addEventListener('click', goHome);
     app.querySelectorAll('.q-topic').forEach((b) => b.addEventListener('click', () => {
       const k = b.dataset.topic;
-      if (st.topics.includes(k) && st.topics.length === 1) return; // almeno un argomento
       st.topics = st.topics.includes(k) ? st.topics.filter((x) => x !== k) : S.topics.filter((x) => x === k || st.topics.includes(x));
+      if (st.topics.length) vuotiVoluti.delete(sk); else vuotiVoluti.add(sk);
       saveSettings(); renderSubject();
       app.querySelector(`[data-topic="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
     }));
     const ta = document.getElementById('toggleAll');
-    if (ta) ta.addEventListener('click', () => { st.topics = S.topics.slice(); saveSettings(); renderSubject(); });
+    if (ta) ta.addEventListener('click', () => { vuotiVoluti.delete(sk); st.topics = S.topics.slice(); saveSettings(); renderSubject(); });
+    const na = document.getElementById('noneAll');
+    if (na) na.addEventListener('click', () => { vuotiVoluti.add(sk); st.topics = []; saveSettings(); renderSubject(); });
     app.querySelectorAll('.q-seg').forEach((seg) => seg.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
       st[seg.dataset.seg] = seg.dataset.seg === 'size' ? Number(b.dataset.v) : b.dataset.v;
@@ -315,6 +322,7 @@ import { caricaIndice, sessioneScelta, urlSessione, leggiTema, salvaTema, leggiS
     startTimer(); renderQuiz(); window.scrollTo({ top: 0 });
   }
   function startQuiz() {
+    if (!settingsFor(current).topics.length) return;
     const qs = draw(settingsFor(current)).map((q) => ({ ...q, opts: shuffle([{ t: q.good, ok: true }, ...q.bad.map((t) => ({ t, ok: false }))]) }));
     newSession(qs);
   }
