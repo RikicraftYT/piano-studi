@@ -1,6 +1,6 @@
 // Service worker: rete prima, cache come riserva.
 // Così la pagina mostra sempre il piano più aggiornato, ma funziona anche offline.
-const CACHE = 'piano-studi-v8';
+const CACHE = 'piano-studi-v9';
 const FILE = [
   './',
   'index.html',

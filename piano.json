@@ -891,6 +891,6 @@
     ]
   },
   "sincronizzazione": {
-    "neonUrl": ""
+    "neonUrl": "https://ep-blue-dust-bhyumo0e.apirest.c-10.eu-central-1.aws.neon.tech/neondb/rest/v1"
   }
 }

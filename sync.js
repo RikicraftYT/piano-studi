@@ -153,8 +153,7 @@ export function creaSync({ url: indirizzo, carica, applica, avvisa = () => {} })
 
   async function accedi(email, password) {
     const c = await prendiClient();
-    const r = await c.auth.signIn.email({ email, password });
-    if (r.error) throw new Error(traduci(r.error));
+    const r = await chiamaAuth(() => c.auth.signIn.email({ email, password }));
     utente = r.data?.user ?? null;
     imposta('collegato');
     await sincronizza();
@@ -162,8 +161,7 @@ export function creaSync({ url: indirizzo, carica, applica, avvisa = () => {} })
 
   async function registrati(email, password) {
     const c = await prendiClient();
-    const r = await c.auth.signUp.email({ email, password, name: email.split('@')[0] });
-    if (r.error) throw new Error(traduci(r.error));
+    const r = await chiamaAuth(() => c.auth.signUp.email({ email, password, name: email.split('@')[0] }));
     utente = r.data?.user ?? null;
     if (!utente) {
       imposta('disconnesso');
@@ -241,6 +239,18 @@ export function indirizzoDatabase(indirizzo) {
   }
 }
 
+/** L'SDK a volte restituisce l'errore, a volte lo lancia: in entrambi i casi diventa un messaggio in italiano. */
+async function chiamaAuth(fn) {
+  let r;
+  try {
+    r = await fn();
+  } catch (e) {
+    throw new Error(traduci(e));
+  }
+  if (r?.error) throw new Error(traduci(r.error));
+  return r;
+}
+
 function messaggio(e) {
   if (!e) return 'Errore sconosciuto.';
   if (typeof e === 'string') return e;
@@ -249,7 +259,8 @@ function messaggio(e) {
 }
 
 function traduci(err) {
-  const m = `${err?.message ?? ''} ${err?.code ?? ''}`.toLowerCase();
+  const m = `${err?.message ?? ''} ${err?.code ?? ''} ${err?.error?.message ?? ''}`.toLowerCase();
+  if (m.includes('failed to fetch') || m.includes('network')) return 'Connessione non riuscita: controlla la rete e riprova.';
   if (m.includes('invalid') && (m.includes('password') || m.includes('credential') || m.includes('email'))) return 'Email o password non corretti.';
   if (m.includes('exist')) return 'Esiste già un account con questa email: usa «Accedi».';
   if (m.includes('short') || m.includes('length')) return 'La password è troppo corta.';
