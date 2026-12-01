@@ -238,11 +238,12 @@ function indicizza() {
     if (!perGiorno.has(data)) perGiorno.set(data, []);
     perGiorno.get(data).push(b);
   }
-  // Nello stesso giorno le sessioni di una materia stanno vicine, nell'ordine di studio.
+  // Nello stesso giorno le sessioni di una materia stanno vicine, nell'ordine
+  // di studio. L'ordine non dipende da come è stato calcolato il piano, così
+  // dopo un ricalcolo le sessioni non cambiano posto nella lista.
+  const posto = (b) => app.materie.get(b.materia)?.indice ?? 0;
   for (const lista of perGiorno.values()) {
-    const primo = new Map();
-    lista.forEach((b, i) => { if (!primo.has(b.materia)) primo.set(b.materia, i); });
-    lista.sort((a, b) => (primo.get(a.materia) - primo.get(b.materia)) || (a.ordine - b.ordine));
+    lista.sort((a, b) => (posto(a) - posto(b)) || (a.ordine - b.ordine));
   }
   app.perGiorno = perGiorno;
 }
