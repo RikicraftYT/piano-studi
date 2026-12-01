@@ -1,7 +1,7 @@
 registerSubject("economia", {
   name: "Economia e organizzazione d'impresa",
   short: "Economia",
-  blurb: "Bilancio civilistico, immobilizzazioni e ammortamenti, contabilità generale in partita doppia. Si amplia man mano con le nuove lezioni.",
+  blurb: "Il corso, impresa e imposte; bilancio civilistico, immobilizzazioni e ammortamenti, contabilità in partita doppia; riclassificazioni e punto di pareggio; indici di bilancio e creazione di valore.",
   glyph: "€",
   colors: { light: ["#2d6a4f", "#e1efe6"], dark: ["#74d3a2", "#15301f"] }
 });
