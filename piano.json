@@ -35,9 +35,23 @@
     "studioNelGiornoEsame": false,
     "giorniNonDisponibili": [
       {
+        "data": "2026-12-05",
+        "nota": "Non ci sono"
+      },
+      {
+        "dal": "2026-12-12",
+        "al": "2026-12-13",
+        "nota": "Non ci sono"
+      },
+      {
         "dal": "2026-12-23",
         "al": "2026-12-25",
         "nota": "Natale"
+      },
+      {
+        "dal": "2026-12-31",
+        "al": "2027-01-01",
+        "nota": "Capodanno"
       }
     ],
     "eccezioni": []
@@ -53,8 +67,10 @@
       "stato": "molto indietro",
       "esame": {
         "data": "2027-01-07",
-        "tipo": "Scritto",
-        "alternative": []
+        "appelli": [
+          "2027-01-07"
+        ],
+        "tipo": "Scritto"
       },
       "oreArgomento": 4,
       "quotaEsercizi": 0.45,
@@ -162,8 +178,10 @@
       "stato": "molto indietro",
       "esame": {
         "data": "2027-01-09",
-        "tipo": "Scritto",
-        "alternative": []
+        "appelli": [
+          "2027-01-09"
+        ],
+        "tipo": "Scritto"
       },
       "oreArgomento": 4,
       "quotaEsercizi": 0.55,
@@ -251,11 +269,15 @@
       "priorita": "normale",
       "stato": "in pari",
       "esame": {
-        "data": "2027-01-21",
-        "tipo": "Quiz: Sicurezza + Legislazione",
-        "alternative": [
+        "data": "2027-02-17",
+        "appelli": [
+          "2027-01-21",
           "2027-02-17"
-        ]
+        ],
+        "tipo": "Quiz: Sicurezza + Legislazione",
+        "preAppello": {
+          "ore": 5
+        }
       },
       "oreArgomento": 1.5,
       "quotaEsercizi": 0.25,
@@ -449,112 +471,7 @@
         "I casi di studio (riquadri blu) fanno parte del programma: per ognuno ricorda cosa è successo, la causa e cosa è cambiato dopo.",
         "Usa il glossario delle sigle (Appendice B) come flashcard: nei quiz le sigle sono una trappola classica.",
         "Alcuni capitoli di Legislazione si basano su appunti degli anni scorsi (riquadri «Fonte») e alcune norme sono segnate «da verificare»: quando arrivano le slide nuove, controlla quelle parti.",
-        "Gli ultimi due giorni prima dell'esame (19 e 20 gennaio) sono solo quiz di tutti i capitoli."
-      ]
-    },
-    {
-      "id": "an2",
-      "nome": "Analisi 2",
-      "nomeBreve": "Analisi 2",
-      "colore": "#378ADD",
-      "unita": "argomenti",
-      "priorita": "normale",
-      "stato": "a buon punto",
-      "esame": {
-        "data": "2027-01-29",
-        "tipo": "Scritto",
-        "alternative": [
-          "2027-02-12"
-        ]
-      },
-      "oreArgomento": 3.5,
-      "quotaEsercizi": 0.6,
-      "ripasso": {
-        "giorni": 2,
-        "ore": 10
-      },
-      "argomenti": [
-        {
-          "id": "rn",
-          "titolo": "Spazio ℝⁿ e funzioni di più variabili",
-          "ore": 2,
-          "rif": "Cap. 1–2",
-          "quotaEsercizi": 0.3
-        },
-        {
-          "id": "lim",
-          "titolo": "Limiti e continuità in più variabili",
-          "ore": 2.5,
-          "rif": "Cap. 3"
-        },
-        {
-          "id": "diff",
-          "titolo": "Derivate parziali, gradiente, differenziale",
-          "ore": 3.5,
-          "rif": "Cap. 4.1–4.7"
-        },
-        {
-          "id": "maxmin",
-          "titolo": "Taylor, massimi e minimi liberi",
-          "ore": 3.5,
-          "rif": "Cap. 4.8–4.11"
-        },
-        {
-          "id": "int2",
-          "titolo": "Integrali doppi",
-          "ore": 4,
-          "rif": "Cap. 5.1–5.3"
-        },
-        {
-          "id": "int3",
-          "titolo": "Integrali tripli",
-          "ore": 4,
-          "rif": "Cap. 5.4"
-        },
-        {
-          "id": "curv",
-          "titolo": "Curve e integrali curvilinei",
-          "ore": 4,
-          "rif": "Cap. 6"
-        },
-        {
-          "id": "sup",
-          "titolo": "Superfici e integrali di superficie, flusso",
-          "ore": 3.5,
-          "rif": "Cap. 7"
-        },
-        {
-          "id": "gsg",
-          "titolo": "Teoremi di Green, Stokes e Gauss",
-          "ore": 3.5,
-          "rif": "Cap. 8"
-        },
-        {
-          "id": "cons",
-          "titolo": "Campi vettoriali conservativi",
-          "ore": 3,
-          "rif": "Cap. 9"
-        },
-        {
-          "id": "serie",
-          "titolo": "Serie numeriche",
-          "ore": 3.5,
-          "rif": "Cap. 10"
-        },
-        {
-          "id": "sfun",
-          "titolo": "Serie di funzioni, di potenze e di Fourier",
-          "ore": 4.5,
-          "rif": "Cap. 11"
-        }
-      ],
-      "fonte": "Appunti di Analisi Matematica 2 (Niero)",
-      "metodo": [
-        "Gli appunti (Niero, A.A. 2021/22) coprono i capitoli 1–11 e non hanno un capitolo sulle equazioni differenziali. Controlla nel programma del tuo corso se ci sono: se sì, dimmelo e le aggiungo.",
-        "Lo scritto è a esercizi, quindi il piano dà circa il 60% del tempo alla pratica. Per ogni argomento ripassa la teoria negli appunti e poi fai esercizi.",
-        "Visto che sei avanti, segna come fatti gli argomenti che sai già (tocca l'argomento in Avanzamento): il piano li toglie e ridistribuisce il tempo.",
-        "Integrali doppi e tripli, curvilinei e di superficie, teoremi di Green, Stokes e Gauss e campi conservativi formano un unico blocco: studiali in sequenza e alla fine fai esercizi che li mescolano.",
-        "Il 27 e il 28 gennaio solo ripasso ed esercizi d'esame a tempo."
+        "Il 20 gennaio ripassi per il primo appello (21) con i quiz dei capitoli fatti fin lì; il ripasso completo con tutti i quiz arriva prima del secondo appello (17 febbraio)."
       ]
     },
     {
@@ -567,14 +484,13 @@
       "stato": "molto indietro",
       "esame": {
         "data": "2027-02-05",
-        "tipo": "Scritto + orale",
-        "alternative": [
-          "2027-01-22"
+        "appelli": [
+          "2027-01-22",
+          "2027-02-05"
         ],
-        "orale": {
-          "data": "2027-02-12",
-          "provvisoria": true,
-          "ore": 12
+        "tipo": "Scritto + orale",
+        "preAppello": {
+          "ore": 5
         }
       },
       "oreArgomento": 3.5,
@@ -689,8 +605,8 @@
         "Segui l'ordine degli appunti: elettrostatica, correnti, magnetismo, induzione, onde e ottica. Ogni blocco usa il precedente.",
         "Per ogni argomento scrivi un foglio di sintesi con le formule e le loro condizioni di validità (es. «Gauss: utile solo con simmetria»). A fine sessione avrai il formulario per lo scritto e lo schema per l'orale.",
         "Legge di Gauss, sorgenti del campo magnetico (Biot-Savart e Ampère) e induzione sono gli argomenti più lunghi: hanno più ore nel piano.",
-        "Per l'orale allenati a spiegare a voce le dimostrazioni principali (Gauss, Ampère, Faraday, equazioni di Maxwell) senza guardare gli appunti. Il piano prevede 12 ore di preparazione tra scritto e orale.",
-        "L'orale è segnato intorno al 12 febbraio ma è provvisorio: appena esce la data ufficiale dimmelo e la sistemo."
+        "Per l'orale allenati a spiegare a voce le dimostrazioni principali (Gauss, Ampère, Faraday, equazioni di Maxwell) senza guardare gli appunti.",
+        "Le date degli orali non sono ancora note (circa una settimana dopo ogni scritto): quando escono dimmele e aggiungo i giorni di preparazione."
       ],
       "fonte": "Appunti di Fisica 2 (prof. Ghigo, A.A. 2022/23)"
     },
@@ -704,10 +620,14 @@
       "stato": "in pari",
       "esame": {
         "data": "2027-02-15",
+        "appelli": [
+          "2027-01-27",
+          "2027-02-15"
+        ],
         "tipo": "Quiz, domande aperte, esercizi",
-        "alternative": [
-          "2027-01-27"
-        ]
+        "preAppello": {
+          "ore": 5
+        }
       },
       "oreArgomento": 3,
       "quotaEsercizi": 0.4,
@@ -811,9 +731,119 @@
         "Blocchi 5 e 6 (riclassificazioni e indici) sono la base degli esercizi d'esame: tieni il formulario (Appendice A) accanto e rifai gli esercizi svolti.",
         "Dopo ogni blocco fai le domande di autoverifica dell'Appendice B: allenano sia i quiz sia le domande aperte.",
         "Le lezioni L6–L9 (magazzino, flussi di cassa, Gs Loop, investimenti) non sono ancora negli appunti: il piano le inserisce dopo le date presunte delle lezioni. Quando hai le slide, mandamele e le aggiorno.",
-        "Ti servono anche gli esercizi del docente e l'eserciziario su bilancio, costi e investimenti: usali nei giorni di ripasso."
+        "Ti servono anche gli esercizi del docente e l'eserciziario su bilancio, costi e investimenti: usali nei giorni di ripasso.",
+        "Primo appello il 27 gennaio: le lezioni finiscono il 7, quindi arriverai con poco tempo su L6–L9. Il secondo appello (15 febbraio) è quello su cui il piano chiude tutto."
       ],
       "fonte": "Appunti completi di EOI (lezioni L0–L5)"
+    },
+    {
+      "id": "an2",
+      "nome": "Analisi 2",
+      "nomeBreve": "Analisi 2",
+      "colore": "#378ADD",
+      "unita": "argomenti",
+      "priorita": "normale",
+      "stato": "a buon punto",
+      "esame": {
+        "data": "2027-02-12",
+        "appelli": [
+          "2027-01-29",
+          "2027-02-12"
+        ],
+        "tipo": "Scritto",
+        "preAppello": {
+          "ore": 5
+        }
+      },
+      "oreArgomento": 3.5,
+      "quotaEsercizi": 0.6,
+      "ripasso": {
+        "giorni": 2,
+        "ore": 10
+      },
+      "argomenti": [
+        {
+          "id": "rn",
+          "titolo": "Spazio ℝⁿ e funzioni di più variabili",
+          "ore": 2,
+          "rif": "Cap. 1–2",
+          "quotaEsercizi": 0.3
+        },
+        {
+          "id": "lim",
+          "titolo": "Limiti e continuità in più variabili",
+          "ore": 2.5,
+          "rif": "Cap. 3"
+        },
+        {
+          "id": "diff",
+          "titolo": "Derivate parziali, gradiente, differenziale",
+          "ore": 3.5,
+          "rif": "Cap. 4.1–4.7"
+        },
+        {
+          "id": "maxmin",
+          "titolo": "Taylor, massimi e minimi liberi",
+          "ore": 3.5,
+          "rif": "Cap. 4.8–4.11"
+        },
+        {
+          "id": "int2",
+          "titolo": "Integrali doppi",
+          "ore": 4,
+          "rif": "Cap. 5.1–5.3"
+        },
+        {
+          "id": "int3",
+          "titolo": "Integrali tripli",
+          "ore": 4,
+          "rif": "Cap. 5.4"
+        },
+        {
+          "id": "curv",
+          "titolo": "Curve e integrali curvilinei",
+          "ore": 4,
+          "rif": "Cap. 6"
+        },
+        {
+          "id": "sup",
+          "titolo": "Superfici e integrali di superficie, flusso",
+          "ore": 3.5,
+          "rif": "Cap. 7"
+        },
+        {
+          "id": "gsg",
+          "titolo": "Teoremi di Green, Stokes e Gauss",
+          "ore": 3.5,
+          "rif": "Cap. 8"
+        },
+        {
+          "id": "cons",
+          "titolo": "Campi vettoriali conservativi",
+          "ore": 3,
+          "rif": "Cap. 9"
+        },
+        {
+          "id": "serie",
+          "titolo": "Serie numeriche",
+          "ore": 3.5,
+          "rif": "Cap. 10"
+        },
+        {
+          "id": "sfun",
+          "titolo": "Serie di funzioni, di potenze e di Fourier",
+          "ore": 4.5,
+          "rif": "Cap. 11"
+        }
+      ],
+      "fonte": "Appunti di Analisi Matematica 2 (Niero)",
+      "metodo": [
+        "Gli appunti (Niero, A.A. 2021/22) coprono i capitoli 1–11 e non hanno un capitolo sulle equazioni differenziali. Controlla nel programma del tuo corso se ci sono: se sì, dimmelo e le aggiungo.",
+        "Lo scritto è a esercizi, quindi il piano dà circa il 60% del tempo alla pratica. Per ogni argomento ripassa la teoria negli appunti e poi fai esercizi.",
+        "Visto che sei avanti, segna come fatti gli argomenti che sai già (tocca l'argomento in Avanzamento): il piano li toglie e ridistribuisce il tempo.",
+        "Integrali doppi e tripli, curvilinei e di superficie, teoremi di Green, Stokes e Gauss e campi conservativi formano un unico blocco: studiali in sequenza e alla fine fai esercizi che li mescolano.",
+        "Il 28 gennaio ripasso per il primo appello (29); il ripasso finale, con esercizi d'esame a tempo, arriva prima del secondo (12 febbraio)."
+      ]
     }
   ],
   "strategia": {
@@ -821,45 +851,36 @@
       {
         "periodo": "1 – 22 dicembre",
         "titolo": "Impostare le due materie di gennaio",
-        "testo": "2,5 ore al giorno durante le lezioni. Circa l'80% del tempo va a Elettronica ed Elettrotecnica: capitoli base, esempi svolti, primi esercizi. Le altre materie hanno una sessione a settimana, per stare al passo con le lezioni senza accumulare."
+        "testo": "2,5 ore al giorno durante le lezioni (5, 12 e 13 dicembre esclusi). La maggior parte del tempo va a Elettronica ed Elettrotecnica: capitoli base, esempi svolti, primi esercizi. Le altre materie hanno qualche sessione, per stare al passo con le lezioni."
       },
       {
         "periodo": "23 – 25 dicembre",
         "titolo": "Pausa",
-        "testo": "Niente studio. Il piano ne tiene già conto."
+        "testo": "Niente studio. Neanche il 31 dicembre e l'1 gennaio."
       },
       {
-        "periodo": "26 dicembre – 4 gennaio",
+        "periodo": "26 dicembre – 6 gennaio",
         "titolo": "Elettronica ed Elettrotecnica a fondo",
-        "testo": "6 ore al giorno. Si chiudono i capitoli rimasti e si passa agli esercizi in stile esame. Resta qualche sessione delle altre materie, per non perderne il filo."
-      },
-      {
-        "periodo": "5 – 6 gennaio",
-        "titolo": "Ripasso di Elettronica",
-        "testo": "Solo Elettronica: formulario, errori tipici, esercizi a tempo senza guardare le soluzioni. Esame il 7."
+        "testo": "6 ore al giorno. Sono gli unici due esami con un solo appello: si chiudono i capitoli e si passa agli esercizi d'esame, con il ripasso di Elettronica negli ultimi giorni. Esame il 7."
       },
       {
         "periodo": "8 gennaio",
         "titolo": "Ripasso di Elettrotecnica",
-        "testo": "Rifare gli esercizi d'esame svolti di tutti i capitoli. Esame il 9."
+        "testo": "Esercizi d'esame svolti di tutti i capitoli. Esame il 9."
       },
       {
-        "periodo": "10 – 20 gennaio",
-        "titolo": "Sicurezza, Analisi, Fisica",
-        "testo": "Sicurezza è la più vicina: lettura dei capitoli e quiz di ripasso, con gli ultimi due giorni solo quiz. In parallelo Analisi e Fisica. Esame di Sicurezza il 21."
+        "periodo": "10 – 29 gennaio",
+        "titolo": "Primi appelli: si prova tutto",
+        "testo": "Sicurezza il 21, Fisica il 22, Economia il 27, Analisi il 29. Non ci sono le ore per preparare tutto entro queste date: il giorno prima di ogni appello c'è un ripasso di quello che hai studiato fin lì, poi lo provi. Se va bene, quella materia esce dal piano; se va male, non perdi niente."
       },
       {
-        "periodo": "22 – 28 gennaio",
-        "titolo": "Analisi, poi ripasso",
-        "testo": "Analisi chiude gli argomenti e negli ultimi due giorni fa solo ripasso ed esercizi d'esame. Fisica continua. Esame di Analisi il 29."
-      },
-      {
-        "periodo": "30 gennaio – 15 febbraio",
-        "titolo": "Fisica ed Economia",
-        "testo": "Fisica fino allo scritto del 5 febbraio, poi preparazione dell'orale (~12 febbraio). Economia chiude e si ripassa prima del 15. I giorni liberi di febbraio sono margine per recuperare."
+        "periodo": "30 gennaio – 17 febbraio",
+        "titolo": "Secondi appelli",
+        "testo": "Lo studio continua verso i secondi appelli: Fisica il 5 febbraio, Analisi il 12, Economia il 15, Sicurezza il 17. Ogni esame superato al primo appello libera tempo per gli altri."
       }
     ],
     "consigli": [
+      "Quando passi un esame, dimmelo: lo tolgo dal piano e il tempo liberato va alle altre materie.",
       "Una sessione è un blocco da 60–90 minuti. Fra una e l'altra fai 10 minuti di pausa lontano dal telefono.",
       "Comincia la giornata dalla sessione più difficile, quando sei più fresco.",
       "Spunta le sessioni appena le finisci. Se un giorno salta, usa «Salta questo giorno» la sera stessa: il piano si riorganizza e non accumuli arretrati.",

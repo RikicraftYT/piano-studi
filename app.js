@@ -1,5 +1,5 @@
 import {
-  costruisciBlocchi, pianifica, creaDisponibilita,
+  costruisciBlocchi, pianifica, creaDisponibilita, appelliDi,
   addDays, diffDays, weekday, lunediDi, oggiISO, parseISO, hashStringa,
 } from './scheduler.js';
 
@@ -156,7 +156,7 @@ function preparaPiano(piano) {
   app.materie = new Map(piano.materie.map((m, i) => [m.id, { ...m, indice: i }]));
   aggiornaDisponibilita();
 
-  const date = piano.materie.flatMap((m) => [m.esame?.data, m.esame?.orale?.data]).filter(Boolean).sort();
+  const date = piano.materie.flatMap((m) => [...appelliDi(m), m.esame?.orale?.data]).filter(Boolean).sort();
   app.inizio = piano.impostazioni?.inizio ?? app.oggi;
   app.fine = date.at(-1) ?? addDays(app.oggi, 30);
 }
@@ -234,7 +234,8 @@ const sessioniDel = (data) => app.perGiorno.get(data) ?? [];
 function ciSonoBlocchiOrfani() {
   const ass = app.locale.snapshot?.assegnazioni ?? {};
   const nonPian = new Set(app.locale.snapshot?.nonPianificati ?? []);
-  return app.blocchi.some((b) => !fatto(b.id) && !ass[b.id] && !nonPian.has(b.id));
+  return app.blocchi.some((b) => !fatto(b.id) && !ass[b.id] && !nonPian.has(b.id)
+    && !(b.fase === 'preappello' && b.appello <= app.oggi));
 }
 
 /**
@@ -276,7 +277,9 @@ function rimasteIndietro() {
   const out = [];
   for (const [data, lista] of app.perGiorno) {
     if (data >= app.oggi) continue;
-    for (const b of raggruppa(lista.filter((x) => !fatto(x.id)))) out.push({ b, data });
+    // Il ripasso per un appello già passato non ha più senso recuperarlo.
+    const mancanti = lista.filter((x) => !fatto(x.id) && !(x.fase === 'preappello' && x.appello <= app.oggi));
+    for (const b of raggruppa(mancanti)) out.push({ b, data });
   }
   return out.sort((x, y) => (x.data < y.data ? -1 : 1));
 }
@@ -290,7 +293,8 @@ function quandoPianificato(id) {
    ========================================================================= */
 
 function statMateria(m) {
-  const propri = app.blocchi.filter((b) => b.materia === m.id);
+  // Il ripasso prima di un appello intermedio non è contenuto nuovo: non conta nell'avanzamento.
+  const propri = app.blocchi.filter((b) => b.materia === m.id && b.fase !== 'preappello');
   const tot = propri.reduce((s, b) => s + b.durata, 0);
   const fattiMin = propri.filter((b) => fatto(b.id)).reduce((s, b) => s + b.durata, 0);
   const argomenti = (m.argomenti ?? []).map((a) => {
@@ -384,7 +388,9 @@ function infoGiorno(data) {
 function htmlChipGiorno(info) {
   const chip = [];
   for (const m of info.esami) {
-    chip.push(`<span class="chip chip--esame" style="--c:${esc(m.colore)}">Esame · ${esc(m.nomeBreve ?? m.nome)}</span>`);
+    const appelli = appelliDi(m);
+    const n = appelli.length > 1 ? `${appelli.indexOf(info.data) + 1}° appello` : 'Esame';
+    chip.push(`<span class="chip chip--esame" style="--c:${esc(m.colore)}">${n} · ${esc(m.nomeBreve ?? m.nome)}</span>`);
   }
   for (const m of info.orali) {
     const prov = m.esame.orale.provvisoria ? ' (data da confermare)' : '';
@@ -475,33 +481,46 @@ function renderAvvisi() {
     }
     const righe = [...perMateria].map(([mid, min]) => {
       const m = app.materie.get(mid);
-      const esame = m.esame?.data;
-      const alt = esame ? (m.esame?.alternative ?? []).find((d) => d > esame) : null;
+      const appelli = appelliDi(m);
+      const esame = appelli.at(-1);
       const passato = esame && esame <= app.oggi;
+      const quale = appelli.length > 1 ? `dell'ultimo appello (${dataCorta(esame)})` : `dell'esame del ${esame ? dataCorta(esame) : ''}`;
       const motivo = !esame
         ? 'da pianificare: manca la data dell\'esame'
         : passato
-          ? `l'esame del ${dataCorta(esame)} è passato`
-          : `non entrano prima dell'esame del ${dataCorta(esame)}`;
-      return `<li><span class="pallino" style="--c:${esc(m.colore)}"></span><span><strong>${esc(m.nomeBreve ?? m.nome)}</strong>: ${fmtDurata(min)} di lavoro ${motivo}${alt ? ` (appello alternativo: ${dataCorta(alt)})` : ''}.</span></li>`;
+          ? `l'ultimo appello (${dataCorta(esame)}) è passato`
+          : `non entrano prima ${quale}`;
+      return `<li><span class="pallino" style="--c:${esc(m.colore)}"></span><span><strong>${esc(m.nomeBreve ?? m.nome)}</strong>: ${fmtDurata(min)} di lavoro ${motivo}.</span></li>`;
     });
-    avvisi.push(`<div class="avviso avviso--attenzione">${ICONE.avviso}<div><p><strong>Il tempo non basta per tutto.</strong></p><ul class="avviso__lista">${righe.join('')}</ul><p class="avviso__nota">Aggiungi ore, sposta qualche giorno non disponibile o valuta l'appello alternativo.</p></div></div>`);
+    avvisi.push(`<div class="avviso avviso--attenzione">${ICONE.avviso}<div><p><strong>Il tempo non basta per tutto.</strong></p><ul class="avviso__lista">${righe.join('')}</ul><p class="avviso__nota">Segna come fatti gli argomenti che hai già studiato, aggiungi ore o libera qualche giorno.</p></div></div>`);
   }
 
   box.innerHTML = avvisi.join('');
 }
 
+/** Il prossimo appello (oggi compreso) di una materia, o l'ultimo se sono tutti passati. */
+function prossimoAppello(m) {
+  const appelli = appelliDi(m);
+  const k = appelli.findIndex((d) => d >= app.oggi);
+  return k >= 0 ? { data: appelli[k], n: k + 1, tot: appelli.length, dopo: appelli.slice(k + 1) }
+    : { data: appelli.at(-1), n: appelli.length, tot: appelli.length, dopo: [] };
+}
+
 function renderEsami() {
-  const materie = [...app.materie.values()].filter((m) => m.esame?.data);
+  const materie = [...app.materie.values()].filter((m) => appelliDi(m).length);
+  const prossimo = new Map(materie.map((m) => [m.id, prossimoAppello(m)]));
   materie.sort((a, b) => {
-    const pa = a.esame.data < app.oggi;
-    const pb = b.esame.data < app.oggi;
+    const da = prossimo.get(a.id).data;
+    const db = prossimo.get(b.id).data;
+    const pa = da < app.oggi;
+    const pb = db < app.oggi;
     if (pa !== pb) return pa ? 1 : -1;
-    return a.esame.data < b.esame.data ? -1 : 1;
+    return da < db ? -1 : 1;
   });
 
   $('#esami').innerHTML = materie.map((m) => {
-    const giorni = diffDays(app.oggi, m.esame.data);
+    const p = prossimo.get(m.id);
+    const giorni = diffDays(app.oggi, p.data);
     const passato = giorni < 0;
     const st = statMateria(m);
     let conto;
@@ -509,14 +528,15 @@ function renderEsami() {
     else if (giorni === 0) conto = '<span class="esame__parola">Oggi</span>';
     else if (giorni === 1) conto = '<span class="esame__parola">Domani</span>';
     else conto = `<span class="esame__num">${giorni}</span><span class="esame__unita">giorni</span>`;
-    const alt = (m.esame.alternative ?? []).filter((d) => d >= app.oggi);
+    const quale = p.tot > 1 ? `${p.n}° appello · ` : '';
     const badge = m.priorita === 'bassa' ? '<span class="esame__badge">rimandabile</span>' : '';
     return `
       <article class="esame${passato ? ' esame--passato' : ''}${giorni >= 0 && giorni <= 7 ? ' esame--vicino' : ''}" style="--c:${esc(m.colore)}" title="${esc(m.nome)}">
         <h3 class="esame__nome">${esc(m.nomeBreve ?? m.nome)}${badge}</h3>
         <p class="esame__conto">${conto}</p>
         <p class="esame__tipo">${esc(m.esame.tipo ?? '')}</p>
-        <p class="esame__data">${esc(dataMedia(m.esame.data))}${alt.length ? `<span class="esame__alt"> · alt. ${alt.map(dataCorta).map(esc).join(', ')}</span>` : ''}</p>
+        <p class="esame__data">${esc(quale + dataMedia(p.data))}</p>
+        ${p.dopo.length ? `<p class="esame__data esame__alt">poi ${p.dopo.map(dataMedia).map(esc).join(', ')}</p>` : ''}
         ${m.esame.orale?.data && m.esame.orale.data >= app.oggi ? `<p class="esame__data">orale ${m.esame.orale.provvisoria ? '~' : ''}${esc(dataMedia(m.esame.orale.data))}</p>` : ''}
         <div class="esame__progresso" role="progressbar" aria-label="Preparazione ${esc(m.nomeBreve ?? m.nome)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${st.perc}"><i style="width:${st.perc}%"></i></div>
       </article>`;
@@ -547,7 +567,9 @@ function renderOggi() {
     parti.push(`<div class="giorno-esame" style="--c:${esc(m.colore)}"><strong>Oggi c'è l'orale di ${esc(m.nome)}.</strong><span>In bocca al lupo!</span></div>`);
   }
   for (const m of info.esami) {
-    parti.push(`<div class="giorno-esame" style="--c:${esc(m.colore)}"><strong>Oggi c'è l'esame di ${esc(m.nome)}.</strong><span>${esc(m.esame.tipo ?? '')} · In bocca al lupo!</span></div>`);
+    const appelli = appelliDi(m);
+    const cosa = appelli.length > 1 ? `il ${appelli.indexOf(app.oggi) + 1}° appello` : "l'esame";
+    parti.push(`<div class="giorno-esame" style="--c:${esc(m.colore)}"><strong>Oggi c'è ${cosa} di ${esc(m.nome)}.</strong><span>${esc(m.esame.tipo ?? '')} · In bocca al lupo!</span></div>`);
   }
 
   if (info.sessioni.length) {
