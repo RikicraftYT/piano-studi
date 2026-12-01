@@ -1,8 +1,7 @@
 {
   "meta": {
     "titolo": "Sessione invernale",
-    "esempio": true,
-    "notaEsempio": "Date, ore e argomenti di Elettronica, Elettrotecnica, Sicurezza e Analisi 2 sono reali. Fisica 2 ed Economia hanno ancora argomenti provvisori."
+    "esempio": false
   },
   "impostazioni": {
     "inizio": "2026-12-01",
@@ -253,7 +252,7 @@
       "stato": "in pari",
       "esame": {
         "data": "2027-01-21",
-        "tipo": "Scritto (quiz a risposta multipla)",
+        "tipo": "Quiz: Sicurezza + Legislazione",
         "alternative": [
           "2027-02-17"
         ]
@@ -445,7 +444,7 @@
       "tipoEsercizi": "quiz",
       "tipoRipasso": "quiz",
       "metodo": [
-        "L'esame è un quiz a risposta multipla su due dispense: Sicurezza (11 capitoli) e Fattori umani e Legislazione (14 capitoli).",
+        "Due prove a quiz a risposta multipla nello stesso giorno: Sicurezza (11 capitoli, 30% del voto dell'insegnamento) e Legislazione e Fattori umani (14 capitoli, 20%).",
         "Per ogni capitolo: leggilo, poi fai le domande di ripasso, che hanno lo stesso formato dell'esame, e controlla le risposte nell'Appendice A. Segna quelle sbagliate e rifalle qualche giorno dopo.",
         "I casi di studio (riquadri blu) fanno parte del programma: per ognuno ricorda cosa è successo, la causa e cosa è cambiato dopo.",
         "Usa il glossario delle sigle (Appendice B) come flashcard: nei quiz le sigle sono una trappola classica.",
@@ -578,7 +577,7 @@
           "ore": 12
         }
       },
-      "oreArgomento": 4,
+      "oreArgomento": 3.5,
       "quotaEsercizi": 0.45,
       "ripasso": {
         "giorni": 2,
@@ -586,152 +585,235 @@
       },
       "argomenti": [
         {
-          "id": "cap1",
-          "titolo": "Forza e campo elettrostatico",
-          "parte": "Libro"
+          "id": "coul",
+          "titolo": "Forza di Coulomb, campo elettrico, lavoro e potenziale",
+          "ore": 3.5,
+          "rif": "pp. 2–5",
+          "parte": "Elettrostatica"
         },
         {
-          "id": "cap2",
-          "titolo": "Lavoro elettrico e potenziale",
-          "parte": "Libro"
+          "id": "dip",
+          "titolo": "Dipoli e approssimazione di multipolo",
+          "ore": 2.5,
+          "rif": "pp. 5–8",
+          "parte": "Elettrostatica"
         },
         {
-          "id": "cap3",
-          "titolo": "Legge di Gauss",
-          "parte": "Libro",
-          "ore": 3.5
+          "id": "gauss",
+          "titolo": "Legge di Gauss ed equazioni di Maxwell dell'elettrostatica",
+          "ore": 4.5,
+          "rif": "pp. 8–15",
+          "parte": "Elettrostatica"
         },
         {
-          "id": "cap4",
-          "titolo": "Conduttori e capacità",
-          "parte": "Libro"
+          "id": "cond",
+          "titolo": "Conduttori e condensatori",
+          "ore": 4,
+          "rif": "pp. 15–20",
+          "parte": "Elettrostatica"
         },
         {
-          "id": "cap5",
-          "titolo": "Dielettrici",
-          "parte": "Libro",
-          "ore": 3
+          "id": "diel",
+          "titolo": "Dielettrici e polarizzazione",
+          "ore": 3,
+          "rif": "pp. 20–25",
+          "parte": "Elettrostatica"
         },
         {
-          "id": "cap6",
-          "titolo": "Corrente elettrica",
-          "parte": "Libro",
-          "ore": 3
+          "id": "corr",
+          "titolo": "Corrente elettrica, resistori, carica e scarica del condensatore",
+          "ore": 4,
+          "rif": "pp. 25–32",
+          "parte": "Correnti"
         },
         {
-          "id": "cap7",
-          "titolo": "Forza magnetica e campo magnetico",
-          "parte": "Libro"
+          "id": "magn",
+          "titolo": "Forza magnetica, momenti su circuiti, effetto Hall",
+          "ore": 3.5,
+          "rif": "pp. 32–37",
+          "parte": "Magnetismo"
         },
         {
-          "id": "cap8",
-          "titolo": "Sorgenti del campo magnetico",
-          "parte": "Libro"
+          "id": "sorg",
+          "titolo": "Sorgenti del campo magnetico, potenziale vettore, Maxwell",
+          "ore": 4.5,
+          "rif": "pp. 37–46",
+          "parte": "Magnetismo"
         },
         {
-          "id": "cap9",
-          "titolo": "Proprietà magnetiche della materia",
-          "parte": "Libro",
-          "ore": 3
+          "id": "mater",
+          "titolo": "Magnetismo nella materia",
+          "ore": 3,
+          "rif": "pp. 46–53",
+          "parte": "Magnetismo"
         },
         {
-          "id": "cap10",
-          "titolo": "Induzione elettromagnetica",
-          "parte": "Libro"
+          "id": "ind",
+          "titolo": "Induzione, autoinduzione e induzione mutua",
+          "ore": 4.5,
+          "rif": "pp. 53–61",
+          "parte": "Elettromagnetismo"
         },
         {
-          "id": "cap11",
-          "titolo": "Equazioni di Maxwell",
-          "parte": "Libro",
-          "ore": 3
-        },
-        {
-          "id": "cap12",
-          "titolo": "Onde elettromagnetiche",
-          "parte": "Libro",
-          "ore": 3
-        },
-        {
-          "id": "ghigo1",
-          "titolo": "Appunti Ghigo — elettrostatica",
-          "parte": "Appunti prof. Ghigo",
+          "id": "maxw",
+          "titolo": "Corrente di spostamento ed equazioni di Maxwell",
           "ore": 2,
-          "esercizi": false
+          "rif": "pp. 61–63",
+          "parte": "Elettromagnetismo",
+          "quotaEsercizi": 0.25
         },
         {
-          "id": "ghigo2",
-          "titolo": "Appunti Ghigo — magnetismo e induzione",
-          "parte": "Appunti prof. Ghigo",
+          "id": "onde",
+          "titolo": "Fenomeni ondulatori e onde elettromagnetiche",
+          "ore": 4,
+          "rif": "pp. 63–72",
+          "parte": "Onde e ottica"
+        },
+        {
+          "id": "ottica",
+          "titolo": "Natura della luce, riflessione e rifrazione",
           "ore": 2,
-          "esercizi": false
+          "rif": "pp. 72–74",
+          "parte": "Onde e ottica"
+        },
+        {
+          "id": "interf",
+          "titolo": "Interferenza e diffrazione",
+          "ore": 3.5,
+          "rif": "pp. 74–82",
+          "parte": "Onde e ottica"
         }
       ],
       "metodo": [
-        "In arrivo: mandami le dispense di Fisica 2 e scrivo il metodo."
-      ]
+        "Gli appunti (prof. Ghigo, A.A. 2022/23) sono teoria senza esercizi. Per la pratica ti servono gli esercizi del libro o i temi d'esame: le sessioni «Esercizi» del piano sono pensate per quelli.",
+        "Segui l'ordine degli appunti: elettrostatica, correnti, magnetismo, induzione, onde e ottica. Ogni blocco usa il precedente.",
+        "Per ogni argomento scrivi un foglio di sintesi con le formule e le loro condizioni di validità (es. «Gauss: utile solo con simmetria»). A fine sessione avrai il formulario per lo scritto e lo schema per l'orale.",
+        "Legge di Gauss, sorgenti del campo magnetico (Biot-Savart e Ampère) e induzione sono gli argomenti più lunghi: hanno più ore nel piano.",
+        "Per l'orale allenati a spiegare a voce le dimostrazioni principali (Gauss, Ampère, Faraday, equazioni di Maxwell) senza guardare gli appunti. Il piano prevede 12 ore di preparazione tra scritto e orale.",
+        "L'orale è segnato intorno al 12 febbraio ma è provvisorio: appena esce la data ufficiale dimmelo e la sistemo."
+      ],
+      "fonte": "Appunti di Fisica 2 (prof. Ghigo, A.A. 2022/23)"
     },
     {
       "id": "eco",
       "nome": "Economia e Organizzazione d'Impresa",
       "nomeBreve": "Economia",
       "colore": "#D85A30",
-      "unita": "pacchetti di slide",
+      "unita": "blocchi",
       "priorita": "normale",
       "stato": "in pari",
       "esame": {
         "data": "2027-02-15",
-        "tipo": "Scritto",
+        "tipo": "Quiz, domande aperte, esercizi",
         "alternative": [
           "2027-01-27"
         ]
       },
       "oreArgomento": 3,
-      "quotaEsercizi": 0.3,
+      "quotaEsercizi": 0.4,
       "ripasso": {
         "giorni": 2,
-        "ore": 6
+        "ore": 7
       },
       "argomenti": [
         {
-          "id": "p1",
-          "titolo": "Slide 1 — L'impresa e il sistema economico",
-          "fatto": true
+          "id": "b7",
+          "titolo": "Il corso, l'azienda, le società e le imposte",
+          "ore": 2.5,
+          "rif": "Blocco 7 (L0)",
+          "quotaEsercizi": 0.2,
+          "parte": "Appunti L0–L5"
         },
         {
-          "id": "p2",
-          "titolo": "Slide 2 — Bilancio e contabilità",
-          "fatto": true
+          "id": "b1",
+          "titolo": "Lo Stato Patrimoniale",
+          "ore": 2.5,
+          "rif": "Blocco 1 (L1)",
+          "quotaEsercizi": 0.3,
+          "parte": "Appunti L0–L5"
         },
         {
-          "id": "p3",
-          "titolo": "Slide 3 — Costi e analisi di break-even",
-          "fatto": true
+          "id": "b2",
+          "titolo": "Il Conto Economico",
+          "ore": 2,
+          "rif": "Blocco 2 (L1)",
+          "quotaEsercizi": 0.3,
+          "parte": "Appunti L0–L5"
         },
         {
-          "id": "p4",
-          "titolo": "Slide 4 — Valutazione degli investimenti"
+          "id": "b3",
+          "titolo": "Le immobilizzazioni e l'ammortamento",
+          "ore": 3,
+          "rif": "Blocco 3 (L2)",
+          "parte": "Appunti L0–L5"
         },
         {
-          "id": "p5",
-          "titolo": "Slide 5 — Strutture organizzative"
+          "id": "b4",
+          "titolo": "Partita doppia e mastrini",
+          "ore": 7,
+          "rif": "Blocco 4 (L3)",
+          "quotaEsercizi": 0.5,
+          "parte": "Appunti L0–L5"
         },
         {
-          "id": "p6",
-          "titolo": "Slide 6 — Mercati e concorrenza"
+          "id": "b5",
+          "titolo": "Riclassificare il Conto Economico e break-even",
+          "ore": 3,
+          "rif": "Blocco 5 (L4)",
+          "quotaEsercizi": 0.5,
+          "parte": "Appunti L0–L5"
         },
         {
-          "id": "p7",
-          "titolo": "Slide 7 — Strategia d'impresa"
+          "id": "b6",
+          "titolo": "Stato Patrimoniale riclassificato e indici (KPI)",
+          "ore": 5,
+          "rif": "Blocco 6 (L5)",
+          "quotaEsercizi": 0.5,
+          "parte": "Appunti L0–L5"
         },
         {
-          "id": "p8",
-          "titolo": "Slide 8 — Gestione dei progetti",
-          "disponibileDal": "2026-12-22"
+          "id": "l6",
+          "titolo": "Magazzino",
+          "ore": 2.5,
+          "rif": "Slide L6",
+          "disponibileDal": "2026-12-08",
+          "parte": "Lezioni in arrivo"
+        },
+        {
+          "id": "l7",
+          "titolo": "Flussi di cassa",
+          "ore": 3,
+          "rif": "Slide L7",
+          "disponibileDal": "2026-12-12",
+          "parte": "Lezioni in arrivo"
+        },
+        {
+          "id": "l8",
+          "titolo": "Gs Loop",
+          "ore": 2,
+          "rif": "Slide L8",
+          "disponibileDal": "2026-12-15",
+          "parte": "Lezioni in arrivo"
+        },
+        {
+          "id": "l9",
+          "titolo": "Valutazione degli investimenti (NPV, IRR, PBP)",
+          "ore": 3.5,
+          "rif": "Slide L9",
+          "disponibileDal": "2026-12-19",
+          "parte": "Lezioni in arrivo"
         }
       ],
       "metodo": [
-        "In arrivo: mandami le slide o le dispense di Economia e scrivo il metodo."
-      ]
+        "La prova (dagli appunti, slide 24): 10 domande a risposta multipla (+1 giusta, −0,5 sbagliata o vuota), 2 domande aperte da 5 punti ed esercizi su costi e indici di bilancio. Poiché la risposta vuota vale −0,5 come quella sbagliata, conviene rispondere sempre (verifica le istruzioni il giorno della prova).",
+        "Economia vale il 50% del voto dell'insegnamento (Sicurezza 30%, Legislazione 20%): è la prova che pesa di più.",
+        "Il Blocco 4 (partita doppia e mastrini) è il più lungo: fai tutte le scritture della «Palestra» (4.34) e l'esercizio completo SatParts senza guardare la soluzione.",
+        "Blocchi 5 e 6 (riclassificazioni e indici) sono la base degli esercizi d'esame: tieni il formulario (Appendice A) accanto e rifai gli esercizi svolti.",
+        "Dopo ogni blocco fai le domande di autoverifica dell'Appendice B: allenano sia i quiz sia le domande aperte.",
+        "Le lezioni L6–L9 (magazzino, flussi di cassa, Gs Loop, investimenti) non sono ancora negli appunti: il piano le inserisce dopo le date presunte delle lezioni. Quando hai le slide, mandamele e le aggiorno.",
+        "Ti servono anche gli esercizi del docente e l'eserciziario su bilancio, costi e investimenti: usali nei giorni di ripasso."
+      ],
+      "fonte": "Appunti completi di EOI (lezioni L0–L5)"
     }
   ],
   "strategia": {

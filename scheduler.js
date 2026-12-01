@@ -110,7 +110,7 @@ export function costruisciBlocchi(piano) {
 
     const rip = m.ripasso ?? {};
     const tipoSim = m.tipoRipasso === 'quiz' ? 'quiz' : 'esercizi';
-    const durate = dividi(arrotonda15((rip.ore ?? 0) * 60), max);
+    const durate = dividi(arrotonda15((rip.ore ?? 0) * 60), Math.min(max, 60));
     durate.forEach((d, i) => {
       const ultimo = i === durate.length - 1 && durate.length > 1;
       const k = i % TITOLI_RIPASSO.length;
@@ -133,7 +133,7 @@ export function costruisciBlocchi(piano) {
     // Preparazione dell'orale, tra lo scritto e l'orale.
     const orale = m.esame?.orale;
     if (orale?.data) {
-      const dOr = dividi(arrotonda15((orale.ore ?? 8) * 60), max);
+      const dOr = dividi(arrotonda15((orale.ore ?? 8) * 60), Math.min(max, 60));
       dOr.forEach((d, i) => {
         blocchi.push({
           id: `${m.id}.orale.${i + 1}`,
@@ -227,6 +227,8 @@ export function creaDisponibilita(piano, saltati = []) {
 const PESO_PRIORITA = { massima: 3, alta: 1.15, normale: 1, bassa: 0.85 };
 const TOLLERANZA = 15; // minuti che si possono sforare in un giorno
 const MINIMO_UTILE = 30; // sotto questa soglia il giorno è considerato pieno
+const LIMITE_CREDITO = 600; // minuti
+const SOGLIA_CRITICA = 0.75; // quota di ore oltre cui una scadenza è considerata stretta
 
 /**
  * Assegna i blocchi ai giorni a partire da `da`.
@@ -236,8 +238,8 @@ const MINIMO_UTILE = 30; // sotto questa soglia il giorno è considerato pieno
  * suo ripasso finale) e il prossimo blocco va alla materia con più credito.
  * Così si studiano più materie in parallelo, con più tempo a quelle con
  * l'esame vicino, invece di finire una materia e poi passare alla successiva.
- * Una materia in ritardo critico ha comunque la precedenza, e così le materie
- * il cui lavoro, sommato a quello degli esami precedenti, satura le ore rimaste.
+ * Hanno la precedenza le materie il cui lavoro, sommato a quello degli esami
+ * precedenti, satura le ore rimaste fino al loro esame.
  * Negli ultimi giorni prima di ogni esame la materia ha la precedenza e si fa
  * ripasso; tra scritto e orale si prepara l'orale.
  * Al massimo `maxMateriePerGiorno` materie al giorno.
@@ -310,6 +312,18 @@ export function pianifica(piano, blocchi, { da, saltati = [] } = {}) {
     s.capTra = (i, j) => (j > i ? pref[Math.min(j, giorni.length)] - pref[Math.max(i, 0)] : 0);
   }
 
+  /**
+   * Studio ancora da fare per gli esami che vengono prima di quello di `s`:
+   * quelle ore non sono davvero disponibili per `s`.
+   */
+  function studioPrecedente(s, i) {
+    let tot = 0;
+    for (const o of st) {
+      if (o !== s && i < o.indiceEsame && o.indiceEsame < s.indiceEsame) tot += minuti(o.studio);
+    }
+    return tot;
+  }
+
   /** Situazione di una materia in un giorno: cosa può fare e quanto è urgente. */
   function stato(s, i, data) {
     const disponibile = (b) => !b.disponibileDal || b.disponibileDal <= data;
@@ -328,9 +342,13 @@ export function pianifica(piano, blocchi, { da, saltati = [] } = {}) {
     return {
       candidati: s.studio.filter(disponibile),
       focus: false,
-      urgenza: minuti(s.studio) / Math.max(s.capTra(i, s.inizioRipasso), 1),
+      // Con un tetto: se le ore non bastano, la materia non diventa per questo più urgente
+      // di quelle con l'esame prima (ci pensa il controllo congiunto delle scadenze).
+      urgenza: Math.min(2, minuti(s.studio) / Math.max(s.capTra(i, s.inizioRipasso) - studioPrecedente(s, i), 60)),
     };
   }
+
+  const avanzo = [...capacita]; // minuti ancora liberi in ogni giorno
 
   for (let i = 0; i < giorni.length; i++) {
     const data = giorni[i];
@@ -342,20 +360,27 @@ export function pianifica(piano, blocchi, { da, saltati = [] } = {}) {
     const totale = attive.reduce((t, { s, x }) => t + (x.focus ? 0 : x.urgenza * s.peso), 0);
     for (const { s, x } of attive) {
       if (!x.focus) s.credito += (capacita[i] * x.urgenza * s.peso) / Math.max(totale, 1);
+      // Tetto al credito: una materia rimandata a lungo (perché altre avevano la
+      // precedenza) non può poi prendersi giorni interi tutti insieme.
+      s.credito = Math.max(-LIMITE_CREDITO, Math.min(LIMITE_CREDITO, s.credito));
     }
 
-    // Controllo congiunto: se il lavoro di tutte le materie con esame entro una
-    // certa data supera il 90% delle ore rimaste fino a quella data, quelle
-    // materie diventano critiche e le altre usano solo il tempo che avanza.
+    // Controllo congiunto: si cerca la prima scadenza in cui il lavoro di tutte
+    // le materie con esame entro quella data supera il 75% delle ore rimaste
+    // (il resto si perde negli incastri dei blocchi). Quelle materie diventano
+    // critiche e le altre usano solo il tempo che avanza. Si guarda solo la
+    // prima scadenza stretta: se fossero critiche tutte, non lo sarebbe nessuna.
     const critiche = new Set();
     const perScadenza = [...st].filter((s) => i < s.indiceEsame).sort((a, b) => a.indiceEsame - b.indiceEsame);
     let domanda = 0;
-    perScadenza.forEach((s, k) => {
+    for (let k = 0; k < perScadenza.length; k++) {
+      const s = perScadenza[k];
       domanda += minuti(s.studio) + minuti(s.ripasso);
-      if (domanda >= 0.9 * capTra(i, s.indiceEsame)) {
+      if (domanda >= SOGLIA_CRITICA * capTra(i, s.indiceEsame)) {
         for (const x of perScadenza.slice(0, k + 1)) critiche.add(x.m.id);
+        break;
       }
-    });
+    }
 
     const materieOggi = new Set();
     while (libero >= MINIMO_UTILE) {
@@ -372,7 +397,6 @@ export function pianifica(piano, blocchi, { da, saltati = [] } = {}) {
         let punteggio = s.credito;
         if (x.focus) punteggio = 1e6 + x.urgenza;
         else if (critiche.has(s.m.id)) punteggio = 1e5 + s.credito; // tempo stretto: precedenza, ma mai sopra il ripasso
-        else if (x.urgenza >= 0.85) punteggio = 1e5 * Math.min(x.urgenza * s.peso, 9); // in ritardo critico
         if (punteggio > miglior) { miglior = punteggio; scelta = { s, b: prossimo }; }
       }
 
@@ -380,6 +404,7 @@ export function pianifica(piano, blocchi, { da, saltati = [] } = {}) {
       const { s, b } = scelta;
       assegnazioni[b.id] = data;
       libero -= b.durata;
+      avanzo[i] = libero;
       s.credito -= b.durata;
       materieOggi.add(s.m.id);
       s.studio = s.studio.filter((y) => y !== b);
@@ -388,7 +413,25 @@ export function pianifica(piano, blocchi, { da, saltati = [] } = {}) {
     }
   }
 
-  for (const s of st) for (const b of [...s.studio, ...s.ripasso, ...s.orale]) nonPianificati.push(b.id);
+  // Secondo passaggio: ciò che è rimasto fuori va nei ritagli liberi prima
+  // della scadenza, partendo dai giorni più vicini all'esame.
+  for (const s of st) {
+    for (const b of [...s.studio, ...s.ripasso, ...s.orale]) {
+      const fine = b.fase === 'orale' ? s.indiceOrale : s.indiceEsame;
+      const inizio = b.fase === 'orale' ? s.indiceEsame + 1 : 0;
+      let posto = -1;
+      for (let i = Math.min(fine, giorni.length) - 1; i >= inizio; i--) {
+        const ok = !b.disponibileDal || b.disponibileDal <= giorni[i];
+        if (ok && avanzo[i] + TOLLERANZA >= b.durata) { posto = i; break; }
+      }
+      if (posto >= 0) {
+        assegnazioni[b.id] = giorni[posto];
+        avanzo[posto] -= b.durata;
+      } else {
+        nonPianificati.push(b.id);
+      }
+    }
+  }
   return { assegnazioni, nonPianificati };
 }
 

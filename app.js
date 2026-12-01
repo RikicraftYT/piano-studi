@@ -517,7 +517,7 @@ function renderEsami() {
         <p class="esame__conto">${conto}</p>
         <p class="esame__tipo">${esc(m.esame.tipo ?? '')}</p>
         <p class="esame__data">${esc(dataMedia(m.esame.data))}${alt.length ? `<span class="esame__alt"> · alt. ${alt.map(dataCorta).map(esc).join(', ')}</span>` : ''}</p>
-        ${m.esame.orale?.data && m.esame.orale.data >= app.oggi ? `<p class="esame__data">orale ${m.esame.orale.provvisoria ? '~' : ''}${esc(dataMedia(m.esame.orale.data))}${m.esame.orale.provvisoria ? ' (da confermare)' : ''}</p>` : ''}
+        ${m.esame.orale?.data && m.esame.orale.data >= app.oggi ? `<p class="esame__data">orale ${m.esame.orale.provvisoria ? '~' : ''}${esc(dataMedia(m.esame.orale.data))}</p>` : ''}
         <div class="esame__progresso" role="progressbar" aria-label="Preparazione ${esc(m.nomeBreve ?? m.nome)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${st.perc}"><i style="width:${st.perc}%"></i></div>
       </article>`;
   }).join('');
