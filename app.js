@@ -10,6 +10,8 @@ import { creaSync, unisciStati } from './sync.js';
 
 const CHIAVE = 'piano-studi:v1';
 const VERSIONE_EXPORT = 1;
+// Si incrementa quando cambia il modo di calcolare il piano: forza un ricalcolo su tutti i dispositivi.
+const VERSIONE_MOTORE = 2;
 
 const TIPI = { teoria: 'Teoria', esercizi: 'Esercizi', quiz: 'Quiz', ripasso: 'Ripasso' };
 const GIORNI_INIZIALI = ['L', 'M', 'M', 'G', 'V', 'S', 'D'];
@@ -163,7 +165,7 @@ function impostaFatto(id, valore, { giaStudiato = false } = {}) {
 
 function preparaPiano(piano) {
   app.piano = piano;
-  app.hash = hashStringa(JSON.stringify({ i: piano.impostazioni, m: piano.materie }));
+  app.hash = hashStringa(JSON.stringify({ v: VERSIONE_MOTORE, i: piano.impostazioni, m: piano.materie }));
   app.blocchi = costruisciBlocchi(piano);
   app.perId = new Map(app.blocchi.map((b) => [b.id, b]));
   app.materie = new Map(piano.materie.map((m, i) => [m.id, { ...m, indice: i }]));
@@ -212,6 +214,7 @@ function ricalcola(da) {
   }
 
   aggiornaDisponibilita();
+  limitaFattePerGiorno(tenuti);
   // Le sessioni che restano dove sono (fatte, o di oggi) occupano già parte delle ore di quel giorno.
   const occupati = {};
   for (const [id, d] of Object.entries(tenuti)) {
@@ -233,6 +236,38 @@ function ricalcola(da) {
   };
   salvaLocale();
   indicizza();
+}
+
+/**
+ * Un giorno di oggi o futuro non può contenere più sessioni fatte delle ore che
+ * ha. Se succede (per esempio argomenti segnati in blocco con una versione
+ * precedente, finiti tutti su un giorno), escono dal calendario tutte le
+ * sessioni di argomenti segnati per intero, poi le più avanti nel programma
+ * finché il giorno rientra nelle sue ore.
+ * Restano comunque fatte: cambia solo dove compaiono.
+ */
+function limitaFattePerGiorno(tenuti) {
+  const perGiorno = new Map();
+  for (const [id, d] of Object.entries(tenuti)) {
+    if (d < app.oggi || !fatto(id)) continue;
+    if (!perGiorno.has(d)) perGiorno.set(d, []);
+    perGiorno.get(d).push(app.perId.get(id));
+  }
+  const intero = (b) => !!b.argomento && app.blocchi
+    .filter((x) => x.materia === b.materia && x.argomento === b.argomento)
+    .every((x) => fatto(x.id));
+  for (const [d, lista] of perGiorno) {
+    const ore = app.disponibilita(d).minuti;
+    let tot = lista.reduce((t, b) => t + b.durata, 0);
+    if (tot <= ore) continue;
+    lista.sort((a, b) => (Number(intero(b)) - Number(intero(a))) || (b.ordine - a.ordine));
+    for (const b of lista) {
+      // Gli argomenti segnati per intero escono tutti; il resto solo finché serve.
+      if (tot <= ore && !intero(b)) break;
+      delete tenuti[b.id];
+      tot -= b.durata;
+    }
+  }
 }
 
 function indicizza() {
