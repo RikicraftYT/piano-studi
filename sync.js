@@ -20,8 +20,20 @@ export function unisciStati(a, b) {
   const A = normalizza(a);
   const B = normalizza(b);
   const fatti = Object.create(null);
+  const ore = Object.create(null);
   const saltati = [];
   const modifiche = Object.create(null);
+
+  // Registro delle ore: per ogni "giorno|materia" vince la modifica più recente.
+  const chiaviOre = new Set([...Object.keys(A.ore), ...Object.keys(B.ore), ...chiavi(A.modifiche, 'o:'), ...chiavi(B.modifiche, 'o:')]);
+  for (const k of chiaviOre) {
+    const km = `o:${k}`;
+    const ta = A.modifiche[km] ?? 0;
+    const tb = B.modifiche[km] ?? 0;
+    const v = ta > tb ? A.ore[k] : tb > ta ? B.ore[k] : (A.ore[k] ?? B.ore[k]);
+    if (v) ore[k] = v;
+    if (Math.max(ta, tb)) modifiche[km] = Math.max(ta, tb);
+  }
 
   const idFatti = new Set([
     ...Object.keys(A.fatti), ...Object.keys(B.fatti),
@@ -62,7 +74,7 @@ export function unisciStati(a, b) {
   let snapshot = sa ?? sb ?? null;
   if (sa && sb) snapshot = sb.calcolatoIl > sa.calcolatoIl ? sb : sa;
 
-  return { fatti: { ...fatti }, saltati, modifiche: { ...modifiche }, snapshot };
+  return { fatti: { ...fatti }, ore: { ...ore }, saltati, modifiche: { ...modifiche }, snapshot };
 }
 
 /** A parità di ora: una data batte "non fatto", e tra due date vince la prima. */
@@ -94,6 +106,12 @@ export function dataValida(d) {
   return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d;
 }
 
+/** Chiave del registro delle ore: "AAAA-MM-GG|idmateria". */
+const chiaveOreValida = (k) => {
+  const [d, m, ...resto] = String(k).split('|');
+  return !resto.length && dataValida(d) && /^[a-z0-9][a-z0-9-]{0,19}$/i.test(m ?? '');
+};
+
 const idValido = (id) => RE_ID.test(id) && !['__proto__', 'constructor', 'prototype'].includes(id);
 
 /** Un'ora di modifica valida: numero finito, positivo, non oltre un giorno nel futuro. */
@@ -114,17 +132,24 @@ function normalizza(s) {
       if (v === true || v === false || dataValida(v)) fatti[id] = v;
     }
   }
+  const ore = Object.create(null);
+  if (oggetto(s?.ore)) {
+    for (const [k, min] of Object.entries(s.ore).slice(0, MAX_VOCI)) {
+      if (chiaveOreValida(k) && typeof min === 'number' && min > 0 && min <= 1440) ore[k] = Math.round(min);
+    }
+  }
   const saltati = Array.isArray(s?.saltati)
     ? [...new Set(s.saltati.filter(dataValida))].slice(0, MAX_VOCI) : [];
   const modifiche = Object.create(null);
   if (oggetto(s?.modifiche)) {
     for (const [k, t] of Object.entries(s.modifiche).slice(0, MAX_VOCI * 2)) {
-      const ok = (k.startsWith('f:') && idValido(k.slice(2))) || (k.startsWith('s:') && dataValida(k.slice(2)));
+      const ok = (k.startsWith('f:') && idValido(k.slice(2))) || (k.startsWith('s:') && dataValida(k.slice(2)))
+        || (k.startsWith('o:') && chiaveOreValida(k.slice(2)));
       const ora = oraValida(t, adesso);
       if (ok && ora) modifiche[k] = ora;
     }
   }
-  return { fatti, saltati, modifiche, snapshot: snapshotValido(s?.snapshot, adesso) };
+  return { fatti, ore, saltati, modifiche, snapshot: snapshotValido(s?.snapshot, adesso) };
 }
 
 /** Il calendario salvato si accetta solo se ha la forma giusta e una data di calcolo valida e non futura. */
@@ -154,6 +179,7 @@ export function impronta(s) {
   const ordina = (o) => Object.fromEntries(Object.entries(o).sort(([x], [y]) => (x < y ? -1 : 1)));
   return JSON.stringify({
     f: ordina(n.fatti),
+    o: ordina(n.ore),
     s: [...n.saltati].sort(),
     m: ordina(n.modifiche),
     c: n.snapshot?.calcolatoIl ?? null,

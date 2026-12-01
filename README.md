@@ -22,12 +22,12 @@ Ogni materia ha un colore fisso, usato ovunque nella pagina.
 ## Cosa fa
 
 - **Conto alla rovescia degli esami** — una scheda per materia con i giorni che mancano, il tipo di prova, la data e gli eventuali appelli alternativi.
-- **Oggi** — le sessioni di studio del giorno, con argomento, durata e tipo di attività (teoria, esercizi, quiz, ripasso). Si spuntano man mano e le spunte restano salvate.
+- **Oggi** — quante ore dare a ogni materia (studio o ripasso), senza imporre l'argomento: dentro le ore si sceglie liberamente. Si spunta la materia quando le ore sono fatte.
 - **Settimana** — una striscia di sette giorni colorata in base alle materie in programma; toccando un giorno se ne vede il dettaglio.
-- **Avanzamento** — una barra per materia (capitoli, lezioni, pacchetti di slide…) che si aggiorna con le spunte, con l'elenco degli argomenti.
+- **Avanzamento** — una barra per materia con l'elenco degli argomenti: segnando quelli finiti, il piano ricalcola le ore che restano. Mostra anche le ore studiate.
 - **Calendario completo** — tutti i giorni fino all'ultimo esame, con giorni di studio, di ripasso, liberi e non disponibili.
-- **Piano che si adatta** — se un giorno salta, il lavoro rimasto viene ridistribuito sui giorni successivi rispettando le date degli esami, le ore disponibili e i giorni in cui non si può studiare. Ogni modifica si può annullare.
-- **Più dispositivi** — accedendo con un account, spunte e giorni saltati restano allineati tra telefono e computer (database Neon). In alternativa i progressi si possono esportare e importare con un file o un codice.
+- **Piano che si adatta** — ogni mattina il lavoro che resta viene ridistribuito sui giorni successivi rispettando le date degli esami, le ore disponibili e i giorni in cui non si può studiare. Si possono anche saltare giorni in anticipo, e ogni modifica si può annullare.
+- **Più dispositivi** — accedendo con un account, ore, argomenti e giorni saltati restano allineati tra telefono e computer (database Neon). In alternativa i progressi si possono esportare e importare con un file o un codice.
 - **Come studiare** — le fasi della sessione e un metodo per ogni materia, ricavato dal materiale del corso.
 - **Tema chiaro e scuro**, automatico o a scelta.
 

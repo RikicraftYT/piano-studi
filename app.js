@@ -14,7 +14,7 @@ const CHIAVE = /[?&]oggi=/.test(location.search) ? `${CHIAVE_VERA}:prova` : CHIA
 const VERSIONE_EXPORT = 1;
 const MAX_IMPORTAZIONE = 2 * 1024 * 1024; // byte
 // Si incrementa quando cambia il modo di calcolare il piano: forza un ricalcolo su tutti i dispositivi.
-const VERSIONE_MOTORE = 3;
+const VERSIONE_MOTORE = 4;
 
 const TIPI = { teoria: 'Teoria', esercizi: 'Esercizi', quiz: 'Quiz', ripasso: 'Ripasso' };
 const GIORNI_INIZIALI = ['L', 'M', 'M', 'G', 'V', 'S', 'D'];
@@ -109,7 +109,7 @@ const app = {
 };
 
 function statoVuoto() {
-  return { fatti: {}, saltati: [], modifiche: {}, snapshot: null, tema: 'auto', account: null };
+  return { fatti: {}, ore: {}, saltati: [], modifiche: {}, snapshot: null, tema: 'auto', account: null };
 }
 
 function caricaLocale() {
@@ -125,6 +125,7 @@ function caricaLocale() {
         tema: TEMI.includes(dati.tema) ? dati.tema : 'auto',
         account: typeof dati.account === 'string' ? dati.account : null,
         fatti: n.fatti,
+        ore: n.ore,
         saltati: n.saltati,
         modifiche: n.modifiche,
         snapshot: n.snapshot,
@@ -231,6 +232,11 @@ function ricalcola(da) {
       continue;
     }
     if (dPrima && dPrima >= app.oggi && dPrima < da) {
+      tenuti[b.id] = dPrima;
+      continue;
+    }
+    // Le ore di oggi già spuntate restano su oggi anche in un ricalcolo da oggi.
+    if (dPrima && dPrima === app.oggi && app.locale.ore?.[`${dPrima}|${b.materia}`]) {
       tenuti[b.id] = dPrima;
       continue;
     }
@@ -342,52 +348,54 @@ function ciSonoBlocchiOrfani() {
 }
 
 /**
- * Le parti consecutive dello stesso argomento e dello stesso tipo nello stesso
- * giorno diventano una sola sessione (es. "Integrali doppi 1/2 + 2/2" = 1h 45m).
+ * Le ore di un giorno raggruppate per materia: è questo che si vede e si spunta.
+ * - Oggi e i giorni futuri: dal piano (somma dei blocchi della materia).
+ * - Giorni passati: dal registro delle ore fatte (quello che hai davvero studiato),
+ *   perché il lavoro non fatto viene ridistribuito ogni mattina.
  */
-function raggruppa(lista) {
-  const out = [];
-  for (const b of lista) {
-    const ult = out.at(-1);
-    // Stesso argomento (o, per i ripassi, stesso titolo e stessa fase) e stesso tipo, parti consecutive.
-    const chiave = (x) => x.argomento ?? `${x.fase}|${x.titolo}|${x.appello ?? ''}`;
-    if (ult && ult.materia === b.materia && chiave(ult) === chiave(b)
-      && ult.tipo === b.tipo && ult.ultimoIndice + 1 === b.indice) {
-      ult.blocchi.push(b);
-      ult.durata += b.durata;
-      ult.ultimoIndice = b.indice;
-      continue;
+function quoteDel(data) {
+  const per = new Map();
+  if (data < app.oggi) {
+    for (const [chiave, min] of Object.entries(app.locale.ore ?? {})) {
+      const [d, materia] = chiave.split('|');
+      if (d !== data || !app.materie.has(materia) || !min) continue;
+      per.set(materia, { chiave, data, materia, durata: min, blocchi: [], fase: 'studio', descrizione: 'Fatto' });
     }
-    out.push({
-      id: b.id,
-      blocchi: [b],
-      materia: b.materia,
-      argomento: b.argomento,
-      appello: b.appello,
-      titolo: b.titolo,
-      rif: b.rif,
-      tipo: b.tipo,
-      fase: b.fase,
-      durata: b.durata,
-      di: b.di,
-      primoIndice: b.indice,
-      ultimoIndice: b.indice,
-    });
+    const posto = (q) => app.materie.get(q.materia)?.indice ?? 0;
+    return [...per.values()].sort((a, b) => posto(a) - posto(b));
   }
-  return out;
+  for (const b of sessioniDel(data)) {
+    if (!per.has(b.materia)) per.set(b.materia, { chiave: `${data}|${b.materia}`, data, materia: b.materia, durata: 0, blocchi: [] });
+    const q = per.get(b.materia);
+    q.durata += b.durata;
+    q.blocchi.push(b);
+  }
+  for (const q of per.values()) {
+    const fasi = new Set(q.blocchi.map((b) => b.fase));
+    const soloRipasso = [...fasi].every((f) => f !== 'studio');
+    q.fase = soloRipasso ? 'ripasso' : 'studio';
+    if (fasi.size === 1 && fasi.has('preappello')) {
+      const m = app.materie.get(q.materia);
+      const n = appelliDi(m).indexOf(q.blocchi[0].appello) + 1;
+      q.descrizione = `Ripasso per il ${n}° appello`;
+    } else if (fasi.size === 1 && fasi.has('orale')) q.descrizione = "Preparazione all'orale";
+    else if (soloRipasso) q.descrizione = 'Ripasso';
+    else if (fasi.has('ripasso')) q.descrizione = 'Studio e ripasso';
+    else q.descrizione = 'Studio';
+  }
+  return [...per.values()];
 }
 
-const fattaS = (s) => s.blocchi.every((b) => fatto(b.id));
+/** Le ore di quella materia in quel giorno sono state spuntate come fatte. */
+const fattaQ = (q) => !!app.locale.ore?.[q.chiave];
 
-function rimasteIndietro() {
-  const out = [];
-  for (const [data, lista] of app.perGiorno) {
-    if (data >= app.oggi) continue;
-    // Il ripasso per un appello già passato non ha più senso recuperarlo.
-    const mancanti = lista.filter((x) => !fatto(x.id) && !(x.fase === 'preappello' && x.appello <= app.oggi));
-    for (const b of raggruppa(mancanti)) out.push({ b, data });
+/** Minuti studiati in tutto per una materia (dal registro delle ore). */
+function oreStudiate(materia) {
+  let tot = 0;
+  for (const [chiave, min] of Object.entries(app.locale.ore ?? {})) {
+    if (chiave.endsWith(`|${materia}`)) tot += min;
   }
-  return out.sort((x, y) => (x.data < y.data ? -1 : 1));
+  return tot;
 }
 
 function quandoPianificato(id) {
@@ -436,43 +444,32 @@ function statMateria(m) {
    Componenti HTML
    ========================================================================= */
 
-function etichettaParte(s) {
-  if (s.di <= 1 || (s.primoIndice === 1 && s.ultimoIndice === s.di)) return '';
-  const parte = s.primoIndice === s.ultimoIndice ? `${s.primoIndice}` : `${s.primoIndice}–${s.ultimoIndice}`;
-  return ` <span class="sessione__parte">${parte}/${s.di}</span>`;
-}
-
-function htmlSessione(b, { conData } = {}) {
-  const m = app.materie.get(b.materia);
-  const ok = fattaS(b);
-  const ids = b.blocchi.map((x) => x.id).join(' ');
-  const idInput = `cb-${b.id.replace(/[^a-z0-9]/gi, '-')}-${Math.random().toString(36).slice(2, 7)}`;
+function htmlQuota(q) {
+  const m = app.materie.get(q.materia);
+  const ok = fattaQ(q);
+  const passato = q.data < app.oggi;
+  const futuro = q.data > app.oggi;
+  const idInput = `q-${q.chiave.replace(/[^a-z0-9]/gi, '-')}-${Math.random().toString(36).slice(2, 7)}`;
+  const nota = futuro ? 'Si spunta il giorno stesso' : passato ? 'Fatto' : q.descrizione;
   return `
-    <li class="sessione${ok ? ' sessione--fatta' : ''}" style="--c:${esc(m.colore)}">
-      <input class="sessione__input" type="checkbox" id="${idInput}" data-blocchi="${esc(ids)}"${ok ? ' checked' : ''}>
+    <li class="sessione quota${ok ? ' sessione--fatta' : ''}${futuro ? ' quota--futura' : ''}" style="--c:${esc(m.colore)}">
+      <input class="sessione__input" type="checkbox" id="${idInput}" data-ore="${esc(q.chiave)}" data-minuti="${q.durata}"${ok ? ' checked' : ''}${futuro ? ' disabled' : ''}>
       <label class="sessione__etichetta" for="${idInput}">
         <span class="spunta" aria-hidden="true">${ICONE.spunta}</span>
         <span class="sessione__testo">
-          <span class="sessione__titolo">${esc(b.titolo)}${etichettaParte(b)}</span>
-          <span class="sessione__meta">
-            <span class="pallino" aria-hidden="true"></span>
-            <span>${esc(m.nomeBreve ?? m.nome)}</span>
-            <span class="sep" aria-hidden="true">·</span>
-            <span>${fmtDurata(b.durata)}</span>
-            ${b.rif ? `<span class="sep" aria-hidden="true">·</span><span>${esc(b.rif)}</span>` : ''}
-            ${conData ? `<span class="sep" aria-hidden="true">·</span><span>${esc(dataMedia(conData))}</span>` : ''}
-          </span>
+          <span class="sessione__titolo"><span class="pallino" aria-hidden="true"></span> ${esc(m.nomeBreve ?? m.nome)}</span>
+          <span class="sessione__meta">${esc(futuro ? q.descrizione : nota)}</span>
         </span>
-        <span class="etichetta etichetta--${b.tipo}">${TIPI[b.tipo] ?? b.tipo}</span>
+        <span class="quota__ore">${fmtDurata(q.durata)}</span>
       </label>
     </li>`;
 }
 
 function infoGiorno(data) {
   const disp = app.disponibilita(data);
-  const sessioni = raggruppa(sessioniDel(data));
+  const sessioni = quoteDel(data);
   const minuti = sessioni.reduce((s, b) => s + b.durata, 0);
-  const fatte = sessioni.filter(fattaS);
+  const fatte = sessioni.filter(fattaQ);
   const esami = disp.esami.map((id) => app.materie.get(id)).filter(Boolean);
   const orali = (disp.orali ?? []).map((id) => app.materie.get(id)).filter(Boolean);
   const nelPiano = data >= minISO(app.inizio, app.oggi) && data <= app.fine;
@@ -481,6 +478,7 @@ function infoGiorno(data) {
   if (esami.length || orali.length) tipo = 'esame';
   else if (disp.motivo === 'saltato') tipo = 'saltato';
   else if (disp.motivo === 'non-disponibile') tipo = 'non-disponibile';
+  else if (!sessioni.length && data < app.oggi) tipo = 'fuori'; // giorno passato senza ore registrate
   else if (!sessioni.length) {
     // Un giorno passato prima che il piano venisse calcolato non è "libero": semplicemente non era pianificato.
     const daCalcolo = app.locale.snapshot?.da ?? app.inizio;
@@ -518,7 +516,7 @@ function htmlAzioniGiorno(info) {
   const azioni = [];
   if (info.tipo === 'saltato' && info.data >= app.oggi) {
     azioni.push(`<button class="btn btn--secondario" type="button" data-azione="ripristina" data-giorno="${esc(info.data)}">${ICONE.ripristina}<span>Rendi di nuovo disponibile</span></button>`);
-  } else if (info.data >= app.oggi && info.sessioni.some((x) => !fattaS(x))) {
+  } else if (info.data >= app.oggi && info.sessioni.some((x) => !fattaQ(x))) {
     const quale = info.data === app.oggi ? 'oggi' : 'questo giorno';
     azioni.push(`<button class="btn btn--secondario" type="button" data-azione="salta" data-giorno="${esc(info.data)}">${ICONE.salta}<span>Salta ${quale} e sposta il resto</span></button>`);
   }
@@ -528,18 +526,20 @@ function htmlAzioniGiorno(info) {
 function htmlRiepilogoGiorno(info) {
   if (!info.sessioni.length) return '';
   const n = info.sessioni.length;
-  return `${n} ${n === 1 ? 'sessione' : 'sessioni'} · ${fmtDurata(info.minuti)} · ${info.fatte.length}/${n} fatte`;
+  if (info.data < app.oggi) return `${fmtDurata(info.minuti)} studiate`;
+  const fatte = info.data === app.oggi ? ` · ${info.fatte.length}/${n} fatte` : '';
+  return `${n} ${n === 1 ? 'materia' : 'materie'} · ${fmtDurata(info.minuti)}${fatte}`;
 }
 
 function htmlDettaglioGiorno(data) {
   const info = infoGiorno(data);
   let corpo = '';
   if (info.sessioni.length) {
-    corpo = `<ul class="sessioni">${info.sessioni.map((b) => htmlSessione(b)).join('')}</ul>`;
+    corpo = `<ul class="sessioni">${info.sessioni.map(htmlQuota).join('')}</ul>`;
   } else if (info.tipo === 'fuori') {
-    corpo = '<p class="vuoto">Fuori dal periodo del piano.</p>';
+    corpo = `<p class="vuoto">${data < app.oggi && data >= app.inizio ? 'Nessuna ora registrata.' : 'Fuori dal periodo del piano.'}</p>`;
   } else if (!info.esami.length && info.tipo !== 'non-disponibile' && info.tipo !== 'saltato') {
-    corpo = '<p class="vuoto">Nessuna sessione in programma.</p>';
+    corpo = '<p class="vuoto">Niente in programma.</p>';
   }
   const riepilogo = htmlRiepilogoGiorno(info);
   return `
@@ -686,21 +686,6 @@ function renderOggi() {
   const box = $('#oggi-contenuto');
   const parti = [];
 
-  const indietro = rimasteIndietro();
-  if (indietro.length) {
-    const min = indietro.reduce((s, x) => s + x.b.durata, 0);
-    parti.push(`
-      <details class="indietro">
-        <summary>
-          <span class="indietro__titolo">${ICONE.avviso}<span>${indietro.length} ${indietro.length === 1 ? 'sessione rimasta' : 'sessioni rimaste'} indietro · ${fmtDurata(min)}</span></span>
-          <span class="indietro__apri">Mostra</span>
-        </summary>
-        <p class="indietro__testo">Spunta quelle che hai fatto comunque, poi ridistribuisci le altre sui prossimi giorni.</p>
-        <ul class="sessioni">${indietro.map(({ b, data }) => htmlSessione(b, { conData: data })).join('')}</ul>
-        <div class="azioni"><button class="btn btn--primario" type="button" data-azione="ricalcola">${ICONE.ricalcola}<span>Ridistribuisci da oggi</span></button></div>
-      </details>`);
-  }
-
   for (const m of info.orali) {
     parti.push(`<div class="giorno-esame" style="--c:${esc(m.colore)}"><strong>Oggi c'è l'orale di ${esc(m.nome)}.</strong><span>In bocca al lupo!</span></div>`);
   }
@@ -711,18 +696,19 @@ function renderOggi() {
   }
 
   if (info.sessioni.length) {
-    parti.push(`<ul class="sessioni">${info.sessioni.map((b) => htmlSessione(b)).join('')}</ul>`);
+    parti.push(`<ul class="sessioni">${info.sessioni.map(htmlQuota).join('')}</ul>`);
+    parti.push('<p class="suggerimento quota__aiuto">Dentro le ore scegli tu cosa studiare. Quando finisci un argomento, segnalo in Avanzamento: il piano ricalcola le ore dei prossimi giorni.</p>');
     if (info.fatte.length === info.sessioni.length) {
       parti.push('<p class="complimenti">Tutto fatto per oggi.</p>');
     }
   } else {
     let msg;
     if (info.tipo === 'non-disponibile') msg = `Oggi non sei disponibile${info.disp.nota ? ` (${esc(info.disp.nota)})` : ''}.`;
-    else if (info.tipo === 'saltato') msg = 'Hai saltato questo giorno: le sessioni sono state spostate.';
+    else if (info.tipo === 'saltato') msg = 'Hai saltato questo giorno: le ore sono state spostate.';
     else if (info.esami.length) msg = '';
     else if (app.oggi < app.inizio) msg = `Il piano inizia ${esc(dataLunga(app.inizio).toLowerCase())}.`;
     else if (app.oggi > app.fine) msg = 'La sessione d\'esami è conclusa.';
-    else msg = 'Nessuna sessione oggi: giorno libero.';
+    else msg = 'Niente in programma oggi: giorno libero.';
     if (msg) parti.push(`<p class="vuoto">${msg}</p>`);
 
     const prossimo = prossimoGiornoDiStudio(app.oggi);
@@ -731,7 +717,7 @@ function renderOggi() {
       parti.push(`
         <div class="prossimo">
           <p class="prossimo__titolo">Prossimo giorno di studio · ${esc(dataLunga(prossimo).toLowerCase())}</p>
-          <ul class="sessioni">${pi.sessioni.map((b) => htmlSessione(b)).join('')}</ul>
+          <ul class="sessioni">${pi.sessioni.map(htmlQuota).join('')}</ul>
         </div>`);
     }
   }
@@ -887,12 +873,12 @@ function renderAvanzamento() {
           </span>
           <span class="barra" role="progressbar" aria-label="Avanzamento ${esc(m.nomeBreve ?? m.nome)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${st.perc}"><i style="width:${st.perc}%"></i></span>
           <span class="mat__riga mat__riga--sotto">
-            <span>${st.perc}% · ${fmtDurata(st.fattiMin)} su ${fmtDurata(st.tot)}</span>
+            <span>${st.perc}% del programma${oreStudiate(m.id) ? ` · ${fmtDurata(oreStudiate(m.id))} studiate` : ''}</span>
             <span class="mat__apri">${aperto ? 'Chiudi' : 'Argomenti'}</span>
           </span>
           ${parti}
         </summary>
-        <p class="mat__aiuto">Tocca un argomento per segnarlo tutto come fatto (o non fatto).</p>
+        <p class="mat__aiuto">Tocca un argomento quando l'hai finito (o per toglierlo): il piano ricalcola le ore che restano.</p>
         <ul class="argomenti">${lista}</ul>
       </details>`;
   }).join('');
@@ -1011,7 +997,7 @@ function renderCalendario() {
       } else {
         const punti = info.sessioni.map((b) => {
           const m = app.materie.get(b.materia);
-          return `<i class="${b.fase === 'ripasso' ? 'r' : ''}${fattaS(b) ? ' f' : ''}" style="--c:${esc(m.colore)}"></i>`;
+          return `<i class="${b.fase === 'ripasso' ? 'r' : ''}${fattaQ(b) ? ' f' : ''}" style="--c:${esc(m.colore)}"></i>`;
         }).join('');
         segno = punti ? `<span class="c__punti">${punti}</span>` : '';
       }
@@ -1105,8 +1091,8 @@ function renderTuttoSubito() {
 
 /** Dopo una spunta: aggiorna tutto tranne le liste in cui si è appena cliccato (per non perdere il focus). */
 function aggiornaDopoSpunta() {
-  for (const input of $$('input[data-blocchi]')) {
-    const ok = input.dataset.blocchi.split(' ').every(fatto);
+  for (const input of $$('input[data-ore]')) {
+    const ok = !!app.locale.ore?.[input.dataset.ore];
     input.checked = ok;
     input.closest('.sessione')?.classList.toggle('sessione--fatta', ok);
   }
@@ -1117,19 +1103,11 @@ function aggiornaDopoSpunta() {
   // Settimana: ridisegno solo le celle, il dettaglio resta com'è (checkbox già sincronizzate sopra).
   renderSettimana({ conDettaglio: false });
   aggiornaRiepiloghi();
-  const titoloIndietro = $('#oggi-contenuto .indietro__titolo span');
-  if (titoloIndietro) {
-    const ind = rimasteIndietro();
-    const min = ind.reduce((t, x) => t + x.b.durata, 0);
-    titoloIndietro.textContent = ind.length
-      ? `${ind.length} ${ind.length === 1 ? 'sessione rimasta' : 'sessioni rimaste'} indietro · ${fmtDurata(min)}`
-      : 'Nessuna sessione rimasta indietro';
-  }
   const tuttoFatto = $('#oggi-contenuto .complimenti');
   const info = infoGiorno(app.oggi);
   const completo = info.sessioni.length && info.fatte.length === info.sessioni.length;
   if (completo && !tuttoFatto) {
-    $('#oggi-contenuto > .sessioni')?.insertAdjacentHTML('afterend', '<p class="complimenti">Tutto fatto per oggi.</p>');
+    $('#oggi-contenuto .quota__aiuto')?.insertAdjacentHTML('beforebegin', '<p class="complimenti">Tutto fatto per oggi.</p>');
   } else if (!completo && tuttoFatto) {
     tuttoFatto.remove();
   }
@@ -1277,7 +1255,9 @@ function datiExport() {
     versione: VERSIONE_EXPORT,
     esportatoIl: new Date().toISOString(),
     fatti: app.locale.fatti,
+    ore: app.locale.ore ?? {},
     saltati: app.locale.saltati,
+    modifiche: app.locale.modifiche ?? {},
     snapshot: app.locale.snapshot,
   };
 }
@@ -1351,6 +1331,9 @@ function importa(testo) {
   for (const [id, v] of Object.entries(dati.fatti ?? {})) {
     if (v && !unito.fatti[id]) { unito.fatti[id] = v; unito.modifiche[`f:${id}`] = adesso; }
   }
+  for (const [k, min] of Object.entries(normalizza(dati).ore)) {
+    if (!unito.ore[k]) { unito.ore[k] = min; unito.modifiche[`o:${k}`] = adesso; }
+  }
   for (const d of Array.isArray(dati.saltati) ? dati.saltati : []) {
     if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !unito.saltati.includes(d)) {
       unito.saltati.push(d);
@@ -1404,6 +1387,7 @@ function ripristinaStato(prima, messaggio, { tieniSpunte = false } = {}) {
   const ora = app.locale;
   app.locale = { ...prima, tema, modifiche: { ...(ora.modifiche ?? {}) } };
   if (tieniSpunte) app.locale.fatti = ora.fatti;
+  app.locale.ore = ora.ore ?? {}; // le ore spuntate non fanno parte di ciò che si annulla
   const adesso = Date.now();
   for (const id of new Set([...Object.keys(ora.fatti), ...Object.keys(app.locale.fatti)])) {
     if (ora.fatti[id] !== app.locale.fatti[id]) app.locale.modifiche[`f:${id}`] = adesso;
@@ -1447,10 +1431,9 @@ function ripristinaGiorno(data) {
 
 function ricalcolaDaOggi() {
   const prima = copiaStato();
-  const indietro = rimasteIndietro().length;
   ricalcola(maxISO(app.inizio, app.oggi));
   renderTutto();
-  toast(indietro ? `Piano ricalcolato: ${indietro} ${indietro === 1 ? 'sessione ridistribuita' : 'sessioni ridistribuite'}.` : 'Piano ricalcolato da oggi.', {
+  toast('Piano ricalcolato da oggi.', {
     azione: 'Annulla',
     onAzione: () => ripristinaStato(prima, '', { tieniSpunte: true }),
   });
@@ -1578,6 +1561,7 @@ async function gestisciAzione(el, evento) {
       const modifiche = { ...(app.locale.modifiche ?? {}) };
       for (const id of Object.keys(app.locale.fatti)) modifiche[`f:${id}`] = adesso;
       for (const d of app.locale.saltati) modifiche[`s:${d}`] = adesso;
+      for (const k of Object.keys(app.locale.ore ?? {})) modifiche[`o:${k}`] = adesso;
       app.locale = { ...statoVuoto(), tema: app.locale.tema, modifiche };
       ricalcola(maxISO(app.inizio, app.oggi));
       renderTutto();
@@ -1621,15 +1605,16 @@ function nascondiToast() {
 function collegaEventi() {
   document.addEventListener('change', (e) => {
     const t = e.target;
-    if (t.matches('input[data-blocchi]')) {
-      const ids = t.dataset.blocchi.split(' ');
-      for (const id of ids) impostaFatto(id, t.checked);
+    if (t.matches('input[data-ore]')) {
+      // Spuntare una materia registra le ore fatte; non segna argomenti
+      // (quelli si segnano in Avanzamento) e non sposta il piano.
+      const chiave = t.dataset.ore;
+      app.locale.ore ??= {};
+      if (t.checked) app.locale.ore[chiave] = Number(t.dataset.minuti) || 0;
+      else delete app.locale.ore[chiave];
+      segna(`o:${chiave}`);
       salvaLocale();
-      if (ripianificaDopoSpunte(ids)) {
-        renderTutto();
-      } else {
-        aggiornaDopoSpunta();
-      }
+      aggiornaDopoSpunta();
     } else if (t.matches('[data-azione="importa-file"]')) {
       gestisciAzione(t, e);
     }
@@ -1758,6 +1743,7 @@ function collegaEventi() {
       const settCorrente = app.settimana === lunediDi(app.oggi);
       app.oggi = nuovo;
       if (settCorrente) app.settimana = lunediDi(nuovo);
+      ricalcola(maxISO(app.inizio, app.oggi)); // nuovo giorno: il lavoro che resta si ridistribuisce
       renderTutto();
     }
   });
@@ -1790,6 +1776,7 @@ function avviaSync() {
     url,
     carica: () => ({
       fatti: app.locale.fatti,
+      ore: app.locale.ore ?? {},
       saltati: app.locale.saltati,
       modifiche: app.locale.modifiche ?? {},
       snapshot: app.locale.snapshot,
@@ -1798,7 +1785,8 @@ function avviaSync() {
     collegaAccount: (utente) => {
       const id = utente?.id ?? utente?.email ?? null;
       const prima = app.locale.account;
-      const haProgressi = Object.values(app.locale.fatti).some(Boolean) || app.locale.saltati.length > 0;
+      const haProgressi = Object.values(app.locale.fatti).some(Boolean)
+        || Object.keys(app.locale.ore ?? {}).length > 0 || app.locale.saltati.length > 0;
       if (prima && id && prima !== id && haProgressi) {
         const unisci = confirm('In questo browser ci sono i progressi di un altro account.\n\nOK: uniscili a questo account.\nAnnulla: usa solo i progressi di questo account.');
         if (!unisci) {
@@ -1867,8 +1855,10 @@ async function avvia() {
   preparaPiano(piano);
   let aggiornato = false;
   const daAtteso = maxISO(app.inizio, app.oggi);
-  if (!app.locale.snapshot || (app.locale.snapshot.da && app.locale.snapshot.da > daAtteso)) {
-    // Nessun piano, o un piano calcolato "dal futuro" (per esempio con una data simulata).
+  const daSnap = app.locale.snapshot?.da;
+  if (!app.locale.snapshot || (daSnap && daSnap !== daAtteso && app.locale.snapshot.hash === app.hash)) {
+    // Nessun piano, un piano di un giorno precedente (ogni mattina il lavoro che
+    // resta si ridistribuisce da oggi) o calcolato "dal futuro" (data simulata).
     ricalcola(daAtteso);
   } else if (app.locale.snapshot.hash !== app.hash) {
     ricalcola(maxISO(app.inizio, app.oggi));

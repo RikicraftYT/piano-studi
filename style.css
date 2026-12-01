@@ -1703,3 +1703,22 @@ button.c:hover { border-color: var(--bordo-forte); }
 }
 
 .piede__errore { color: var(--attenzione); }
+
+/* Ore per materia (una riga per materia al giorno) */
+.quota .sessione__titolo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: var(--forte);
+}
+.quota__ore {
+  flex: none;
+  font-size: 15px;
+  font-weight: var(--forte);
+  font-variant-numeric: tabular-nums;
+}
+.sessione--fatta .quota__ore { color: var(--testo-3); }
+.quota--futura .spunta { opacity: 0.35; }
+.sessione__input:disabled + .sessione__etichetta { cursor: default; }
+.sessione__input:disabled + .sessione__etichetta:hover { border-color: var(--bordo); }
+.quota__aiuto { text-align: left; }
