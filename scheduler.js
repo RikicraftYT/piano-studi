@@ -128,6 +128,28 @@ export function costruisciBlocchi(piano) {
         fattoIniziale: false,
       });
     });
+
+    // Preparazione dell'orale, tra lo scritto e l'orale.
+    const orale = m.esame?.orale;
+    if (orale?.data) {
+      const dOr = dividi(arrotonda15((orale.ore ?? 8) * 60), max);
+      dOr.forEach((d, i) => {
+        blocchi.push({
+          id: `${m.id}.orale.${i + 1}`,
+          materia: m.id,
+          argomento: null,
+          titolo: i === dOr.length - 1 && dOr.length > 1 ? "Simulazione dell'orale" : "Preparazione all'orale",
+          tipo: 'ripasso',
+          durata: d,
+          indice: i + 1,
+          di: dOr.length,
+          fase: 'orale',
+          ordine: ordine++,
+          disponibileDal: null,
+          fattoIniziale: false,
+        });
+      });
+    }
   }
   return blocchi;
 }
@@ -160,20 +182,30 @@ export function creaDisponibilita(piano, saltati = []) {
     const al = e.al ?? dal;
     for (let d = dal; d <= al; d = addDays(d, 1)) eccezioni.set(d, e);
   }
+  // Periodi con un orario settimanale diverso (es. mesi di lezione).
+  const periodi = (imp.periodi ?? []).filter((p) => p.dal && p.al);
   const saltatiSet = new Set(saltati);
   const esami = new Map();
+  const orali = new Map();
+  const aggiungi = (mappa, data, id) => {
+    if (!mappa.has(data)) mappa.set(data, []);
+    mappa.get(data).push(id);
+  };
   for (const m of piano.materie) {
-    if (!m.esame?.data) continue;
-    if (!esami.has(m.esame.data)) esami.set(m.esame.data, []);
-    esami.get(m.esame.data).push(m.id);
+    if (m.esame?.data) aggiungi(esami, m.esame.data, m.id);
+    if (m.esame?.orale?.data) aggiungi(orali, m.esame.orale.data, m.id);
   }
   const studioNelGiornoEsame = imp.studioNelGiornoEsame ?? false;
 
   return function disponibilita(data) {
     const esamiOggi = esami.get(data) ?? [];
-    if (saltatiSet.has(data)) return { minuti: 0, motivo: 'saltato', nota: 'Giorno saltato', esami: esamiOggi };
-    if (nonDisp.has(data)) return { minuti: 0, motivo: 'non-disponibile', nota: nonDisp.get(data), esami: esamiOggi };
-    let ore = settimana[weekday(data)] ?? 0;
+    const oraliOggi = orali.get(data) ?? [];
+    const base = { esami: esamiOggi, orali: oraliOggi };
+    if (saltatiSet.has(data)) return { ...base, minuti: 0, motivo: 'saltato', nota: 'Giorno saltato' };
+    if (nonDisp.has(data)) return { ...base, minuti: 0, motivo: 'non-disponibile', nota: nonDisp.get(data) };
+    const periodo = periodi.find((p) => data >= p.dal && data <= p.al);
+    const orario = periodo?.oreSettimanali ?? settimana;
+    let ore = orario[weekday(data)] ?? 0;
     let motivo = weekday(data) >= 5 ? 'weekend' : 'feriale';
     let nota = '';
     if (eccezioni.has(data)) {
@@ -182,25 +214,31 @@ export function creaDisponibilita(piano, saltati = []) {
       motivo = 'eccezione';
       nota = e.nota ?? '';
     }
-    if (esamiOggi.length && !studioNelGiornoEsame) {
-      return { minuti: 0, motivo: 'esame', nota, esami: esamiOggi };
+    if ((esamiOggi.length || oraliOggi.length) && !studioNelGiornoEsame) {
+      return { ...base, minuti: 0, motivo: 'esame', nota };
     }
-    return { minuti: Math.round(ore * 60), motivo, nota, esami: esamiOggi };
+    return { ...base, minuti: Math.round(ore * 60), motivo, nota };
   };
 }
 
 /* ---------- Pianificazione ---------- */
 
-const PESO_PRIORITA = { alta: 1.15, normale: 1, bassa: 0.85 };
+const PESO_PRIORITA = { massima: 1.8, alta: 1.15, normale: 1, bassa: 0.85 };
 const TOLLERANZA = 15; // minuti che si possono sforare in un giorno
 const MINIMO_UTILE = 30; // sotto questa soglia il giorno è considerato pieno
 
 /**
  * Assegna i blocchi ai giorni a partire da `da`.
- * Strategia: giorno per giorno, si dà il prossimo blocco alla materia più
- * "sotto pressione" (lavoro rimasto / tempo disponibile prima della sua
- * scadenza). Negli ultimi giorni prima di ogni esame la materia ha la
- * precedenza e si fa ripasso. Al massimo `maxMateriePerGiorno` materie al giorno.
+ *
+ * Strategia "a quote": ogni giorno ogni materia matura un credito di minuti
+ * proporzionale alla sua urgenza (lavoro rimasto / ore disponibili prima del
+ * suo ripasso finale) e il prossimo blocco va alla materia con più credito.
+ * Così si studiano più materie in parallelo, con più tempo a quelle con
+ * l'esame vicino, invece di finire una materia e poi passare alla successiva.
+ * Una materia in ritardo critico ha comunque la precedenza.
+ * Negli ultimi giorni prima di ogni esame la materia ha la precedenza e si fa
+ * ripasso; tra scritto e orale si prepara l'orale.
+ * Al massimo `maxMateriePerGiorno` materie al giorno.
  *
  * @returns {{assegnazioni: Object<string,string>, nonPianificati: string[]}}
  */
@@ -208,8 +246,9 @@ export function pianifica(piano, blocchi, { da, saltati = [] } = {}) {
   const imp = piano.impostazioni ?? {};
   const maxMaterie = imp.maxMateriePerGiorno ?? 2;
   const disponibilita = creaDisponibilita(piano, saltati);
+  const fineMateria = (m) => (m.esame?.orale?.data > m.esame?.data ? m.esame.orale.data : m.esame?.data);
 
-  const materie = piano.materie.filter((m) => m.esame?.data && m.esame.data > da);
+  const materie = piano.materie.filter((m) => m.esame?.data && fineMateria(m) > da);
   const assegnazioni = {};
   const nonPianificati = [];
 
@@ -218,21 +257,23 @@ export function pianifica(piano, blocchi, { da, saltati = [] } = {}) {
   for (const b of blocchi) if (!idsMaterie.has(b.materia)) nonPianificati.push(b.id);
   if (!materie.length) return { assegnazioni, nonPianificati };
 
-  const ultimoEsame = materie.reduce((x, m) => (m.esame.data > x ? m.esame.data : x), da);
+  const ultimo = materie.reduce((x, m) => (fineMateria(m) > x ? fineMateria(m) : x), da);
   const giorni = [];
-  for (let d = da; d < ultimoEsame; d = addDays(d, 1)) giorni.push(d);
+  for (let d = da; d < ultimo; d = addDays(d, 1)) giorni.push(d);
   const capacita = giorni.map((d) => disponibilita(d).minuti);
   const prefisso = [0];
   capacita.forEach((c, i) => prefisso.push(prefisso[i] + c));
   const capTra = (i, j) => (j > i ? prefisso[Math.min(j, giorni.length)] - prefisso[Math.max(i, 0)] : 0);
+  const minuti = (lista) => lista.reduce((s, b) => s + b.durata, 0);
 
   const st = materie.map((m) => {
     const propri = blocchi.filter((b) => b.materia === m.id).sort((a, b) => a.ordine - b.ordine);
     const indiceEsame = diffDays(da, m.esame.data);
+    const indiceOrale = m.esame.orale?.data ? diffDays(da, m.esame.orale.data) : indiceEsame;
     // Finestra di ripasso: gli ultimi `giorni` giorni utili prima dell'esame,
     // allargata se in quei giorni non ci sono abbastanza ore per tutto il ripasso.
     const voluti = m.ripasso?.giorni ?? 0;
-    const minutiRipasso = propri.filter((b) => b.fase === 'ripasso').reduce((s, b) => s + b.durata, 0);
+    const minutiRipasso = minuti(propri.filter((b) => b.fase === 'ripasso'));
     let inizioRipasso = indiceEsame;
     let trovati = 0;
     let accumulati = 0;
@@ -247,43 +288,75 @@ export function pianifica(piano, blocchi, { da, saltati = [] } = {}) {
       peso: PESO_PRIORITA[m.priorita] ?? 1,
       studio: propri.filter((b) => b.fase === 'studio'),
       ripasso: propri.filter((b) => b.fase === 'ripasso'),
+      orale: propri.filter((b) => b.fase === 'orale'),
       indiceEsame,
+      indiceOrale,
       inizioRipasso,
+      credito: 0,
     };
   });
 
-  const minuti = (lista) => lista.reduce((s, b) => s + b.durata, 0);
+  // Ore davvero disponibili per ogni materia: i giorni riservati al ripasso o
+  // all'orale di un'altra materia non contano.
+  for (const s of st) {
+    const pref = [0];
+    for (let i = 0; i < giorni.length; i++) {
+      const occupato = st.some((o) => o !== s
+        && ((i >= o.inizioRipasso && i < o.indiceEsame) || (i > o.indiceEsame && i < o.indiceOrale)));
+      pref.push(pref[i] + (occupato ? 0 : capacita[i]));
+    }
+    s.capTra = (i, j) => (j > i ? pref[Math.min(j, giorni.length)] - pref[Math.max(i, 0)] : 0);
+  }
+
+  /** Situazione di una materia in un giorno: cosa può fare e quanto è urgente. */
+  function stato(s, i, data) {
+    const disponibile = (b) => !b.disponibileDal || b.disponibileDal <= data;
+    if (i > s.indiceEsame && i < s.indiceOrale) {
+      return { candidati: s.orale.filter(disponibile), focus: true, urgenza: 1 };
+    }
+    if (i >= s.indiceEsame) return null;
+    if (i >= s.inizioRipasso) {
+      const resto = minuti(s.studio) + minuti(s.ripasso);
+      return {
+        candidati: [...s.studio, ...s.ripasso].filter(disponibile),
+        focus: true,
+        urgenza: resto / Math.max(s.capTra(i, s.indiceEsame), 1),
+      };
+    }
+    return {
+      candidati: s.studio.filter(disponibile),
+      focus: false,
+      urgenza: minuti(s.studio) / Math.max(s.capTra(i, s.inizioRipasso), 1),
+    };
+  }
 
   for (let i = 0; i < giorni.length; i++) {
     const data = giorni[i];
     let libero = capacita[i];
-    const materieOggi = new Map(); // id -> blocchi assegnati oggi
+    if (libero < MINIMO_UTILE) continue;
 
+    // Quote del giorno: ogni materia attiva matura credito in proporzione all'urgenza.
+    const attive = st.map((s) => ({ s, x: stato(s, i, data) })).filter(({ x }) => x && x.candidati.length);
+    const totale = attive.reduce((t, { s, x }) => t + (x.focus ? 0 : x.urgenza * s.peso), 0);
+    for (const { s, x } of attive) {
+      if (!x.focus) s.credito += (capacita[i] * x.urgenza * s.peso) / Math.max(totale, 1);
+    }
+
+    const materieOggi = new Set();
     while (libero >= MINIMO_UTILE) {
       let scelta = null;
       let miglior = -Infinity;
 
       for (const s of st) {
-        if (i >= s.indiceEsame) continue;
         if (!materieOggi.has(s.m.id) && materieOggi.size >= maxMaterie) continue;
-
-        const inRipasso = i >= s.inizioRipasso;
-        const candidati = inRipasso ? [...s.studio, ...s.ripasso] : s.studio;
-        const prossimo = candidati.find((b) => !b.disponibileDal || b.disponibileDal <= data);
+        const x = stato(s, i, data);
+        if (!x) continue;
+        const prossimo = x.candidati[0];
         if (!prossimo || prossimo.durata > libero + TOLLERANZA) continue;
 
-        let pressione;
-        if (inRipasso) {
-          const resto = minuti(s.studio) + minuti(s.ripasso);
-          pressione = 10 + resto / Math.max(capTra(i, s.indiceEsame), 1);
-        } else {
-          pressione = minuti(s.studio) / Math.max(capTra(i, s.inizioRipasso), 1);
-        }
-        let punteggio = pressione * s.peso;
-        // Varietà: dopo un blocco della stessa materia, le altre guadagnano spazio.
-        const giaOggi = materieOggi.get(s.m.id) ?? 0;
-        if (giaOggi) punteggio *= Math.pow(0.7, giaOggi);
-
+        let punteggio = s.credito;
+        if (x.focus) punteggio = 1e6 + x.urgenza;
+        else if (x.urgenza >= 0.85) punteggio = 1e5 * Math.min(x.urgenza * s.peso, 9); // in ritardo critico, ma mai sopra il ripasso
         if (punteggio > miglior) { miglior = punteggio; scelta = { s, b: prossimo }; }
       }
 
@@ -291,13 +364,15 @@ export function pianifica(piano, blocchi, { da, saltati = [] } = {}) {
       const { s, b } = scelta;
       assegnazioni[b.id] = data;
       libero -= b.durata;
-      materieOggi.set(s.m.id, (materieOggi.get(s.m.id) ?? 0) + 1);
-      s.studio = s.studio.filter((x) => x !== b);
-      s.ripasso = s.ripasso.filter((x) => x !== b);
+      s.credito -= b.durata;
+      materieOggi.add(s.m.id);
+      s.studio = s.studio.filter((y) => y !== b);
+      s.ripasso = s.ripasso.filter((y) => y !== b);
+      s.orale = s.orale.filter((y) => y !== b);
     }
   }
 
-  for (const s of st) for (const b of [...s.studio, ...s.ripasso]) nonPianificati.push(b.id);
+  for (const s of st) for (const b of [...s.studio, ...s.ripasso, ...s.orale]) nonPianificati.push(b.id);
   return { assegnazioni, nonPianificati };
 }
 

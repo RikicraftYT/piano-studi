@@ -156,7 +156,7 @@ function preparaPiano(piano) {
   app.materie = new Map(piano.materie.map((m, i) => [m.id, { ...m, indice: i }]));
   aggiornaDisponibilita();
 
-  const date = piano.materie.map((m) => m.esame?.data).filter(Boolean).sort();
+  const date = piano.materie.flatMap((m) => [m.esame?.data, m.esame?.orale?.data]).filter(Boolean).sort();
   app.inizio = piano.impostazioni?.inizio ?? app.oggi;
   app.fine = date.at(-1) ?? addDays(app.oggi, 30);
 }
@@ -362,10 +362,11 @@ function infoGiorno(data) {
   const minuti = sessioni.reduce((s, b) => s + b.durata, 0);
   const fatte = sessioni.filter(fattaS);
   const esami = disp.esami.map((id) => app.materie.get(id)).filter(Boolean);
+  const orali = (disp.orali ?? []).map((id) => app.materie.get(id)).filter(Boolean);
   const nelPiano = data >= minISO(app.inizio, app.oggi) && data <= app.fine;
   const soloRipasso = sessioni.length > 0 && sessioni.every((b) => b.fase === 'ripasso');
   let tipo = 'studio';
-  if (esami.length) tipo = 'esame';
+  if (esami.length || orali.length) tipo = 'esame';
   else if (disp.motivo === 'saltato') tipo = 'saltato';
   else if (disp.motivo === 'non-disponibile') tipo = 'non-disponibile';
   else if (!sessioni.length) {
@@ -375,13 +376,17 @@ function infoGiorno(data) {
     tipo = nelPiano && pianificato ? 'libero' : 'fuori';
   }
   else if (soloRipasso) tipo = 'ripasso';
-  return { data, disp, sessioni, minuti, fatte, esami, tipo, nelPiano };
+  return { data, disp, sessioni, minuti, fatte, esami, orali, tipo, nelPiano };
 }
 
 function htmlChipGiorno(info) {
   const chip = [];
   for (const m of info.esami) {
     chip.push(`<span class="chip chip--esame" style="--c:${esc(m.colore)}">Esame · ${esc(m.nomeBreve ?? m.nome)}</span>`);
+  }
+  for (const m of info.orali) {
+    const prov = m.esame.orale.provvisoria ? ' (data da confermare)' : '';
+    chip.push(`<span class="chip chip--esame" style="--c:${esc(m.colore)}">Orale · ${esc(m.nomeBreve ?? m.nome)}${prov}</span>`);
   }
   if (info.tipo === 'saltato') chip.push('<span class="chip chip--off">Giorno saltato</span>');
   if (info.tipo === 'non-disponibile') {
@@ -510,6 +515,7 @@ function renderEsami() {
         <p class="esame__conto">${conto}</p>
         <p class="esame__tipo">${esc(m.esame.tipo ?? '')}</p>
         <p class="esame__data">${esc(dataMedia(m.esame.data))}${alt.length ? `<span class="esame__alt"> · alt. ${alt.map(dataCorta).map(esc).join(', ')}</span>` : ''}</p>
+        ${m.esame.orale?.data && m.esame.orale.data >= app.oggi ? `<p class="esame__data">orale ${m.esame.orale.provvisoria ? '~' : ''}${esc(dataMedia(m.esame.orale.data))}${m.esame.orale.provvisoria ? ' (da confermare)' : ''}</p>` : ''}
         <div class="esame__progresso" role="progressbar" aria-label="Preparazione ${esc(m.nomeBreve ?? m.nome)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${st.perc}"><i style="width:${st.perc}%"></i></div>
       </article>`;
   }).join('');
@@ -535,6 +541,9 @@ function renderOggi() {
       </details>`);
   }
 
+  for (const m of info.orali) {
+    parti.push(`<div class="giorno-esame" style="--c:${esc(m.colore)}"><strong>Oggi c'è l'orale di ${esc(m.nome)}.</strong><span>In bocca al lupo!</span></div>`);
+  }
   for (const m of info.esami) {
     parti.push(`<div class="giorno-esame" style="--c:${esc(m.colore)}"><strong>Oggi c'è l'esame di ${esc(m.nome)}.</strong><span>${esc(m.esame.tipo ?? '')} · In bocca al lupo!</span></div>`);
   }
@@ -618,9 +627,9 @@ function renderSettimana({ conDettaglio = true } = {}) {
 
     let nota = '';
     let stileEsame = '';
-    if (info.esami.length) {
-      nota = 'Esame';
-      stileEsame = ` style="--c:${esc(info.esami[0].colore)}"`;
+    if (info.esami.length || info.orali.length) {
+      nota = info.esami.length ? 'Esame' : 'Orale';
+      stileEsame = ` style="--c:${esc((info.esami[0] ?? info.orali[0]).colore)}"`;
     } else if (info.tipo === 'non-disponibile' || info.tipo === 'saltato') nota = '—';
     else if (info.minuti) nota = fmtDurata(info.minuti);
     else if (info.tipo === 'libero') nota = 'libero';
@@ -770,9 +779,9 @@ function renderCalendario() {
       if (fuori) classi.push('c--fuori');
       let stile = '';
       let segno = '';
-      if (info.esami.length) {
-        stile = ` style="--c:${esc(info.esami[0].colore)}"`;
-        segno = '<span class="c__esame">esame</span>';
+      if (info.esami.length || info.orali.length) {
+        stile = ` style="--c:${esc((info.esami[0] ?? info.orali[0]).colore)}"`;
+        segno = `<span class="c__esame">${info.esami.length ? 'esame' : 'orale'}</span>`;
       } else {
         const punti = info.sessioni.map((b) => {
           const m = app.materie.get(b.materia);
