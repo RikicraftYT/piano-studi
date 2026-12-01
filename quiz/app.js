@@ -198,6 +198,7 @@
         </section>
 
         ${history.length ? historyCard(history, true) : ''}
+        <p class="q-sync" id="q-sync">${testoSync()}</p>
       </div>`;
 
     app.querySelectorAll('.q-subj').forEach((b) => b.addEventListener('click', () => openSubject(b.dataset.subject)));
@@ -416,9 +417,11 @@
     const items = s.qs.map((q, i) => ({ q, a: s.ans[i], flag: s.flags.has(i), ok: s.ans[i] !== null && q.opts[s.ans[i]].ok }));
     const correct = items.filter((x) => x.ok).length;
     const tids = [...new Set(items.map((x) => x.q.topic))];
+    history = store('quiz-history') || []; // rilegge: la sincronizzazione può averlo aggiornato
     history.unshift({ date: Date.now(), subject: s.subject, correct, total: items.length, secs, tids, topics: tids.map((t) => TOPICS[t].name).join(' · ') });
-    history = history.slice(0, 60);
+    history = history.slice(0, 100);
     store('quiz-history', history);
+    if (sync) sync.programma(1000);
     stopTimer();
     session = null;
     renderResult({ items, correct, secs });
@@ -513,6 +516,48 @@
     if (SUBJECTS[sk]) { current = sk; renderSubject(); } else renderSubjects();
   });
 
+  /* ---------- sincronizzazione con l'account del piano ----------
+     Stesso account e stessa riga su Neon del piano: lo storico dei quiz e le
+     domande viste viaggiano insieme ai progressi. Si attiva solo se su questo
+     browser si è già fatto l'accesso dal piano. */
+  let sync = null;
+  function testoSync() {
+    const i = sync && sync.info();
+    if (!i) return '';
+    if (i.stato === 'collegato' || i.stato === 'in-corso') return `Risultati sincronizzati con il tuo account${i.email ? ` (${esc(i.email)})` : ''}.`;
+    if (i.stato === 'errore') return `Sincronizzazione non riuscita (${esc(i.errore)}): riprovo tra poco.`;
+    if (i.stato === 'disconnesso' && i.errore) return esc(i.errore);
+    return '';
+  }
+  async function avviaSync() {
+    const url = piano && piano.sincronizzazione && piano.sincronizzazione.neonUrl;
+    let ricordato = false;
+    try { ricordato = localStorage.getItem('piano-studi:sync') === '1'; } catch (e) { /* niente */ }
+    if (!url || !ricordato) return;
+    try {
+      const m = await import(new URL('sync.js', document.baseURI).href);
+      const pianoLocale = () => {
+        const p = store(CHIAVE_PIANO) || {};
+        return { fatti: p.fatti, ore: p.ore, saltati: p.saltati, modifiche: p.modifiche, snapshot: p.snapshot };
+      };
+      sync = m.creaSync({
+        url,
+        carica: () => ({ ...pianoLocale(), quiz: m.leggiQuiz() }),
+        // Qui si aggiornano solo i quiz: i progressi del piano li unisce la pagina del piano.
+        applica: (unito) => {
+          m.scriviQuiz(unito.quiz);
+          history = store('quiz-history') || [];
+          if (!session && !document.querySelector('.q-result')) {
+            if (current) renderSubject(); else renderSubjects();
+          }
+        },
+        avvisa: () => { const el = document.getElementById('q-sync'); if (el) el.innerHTML = testoSync(); },
+      });
+      sync.avvia();
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync.sincronizza(); });
+    } catch (e) { /* senza sincronizzazione i risultati restano su questo browser */ }
+  }
+
   async function avvia() {
     try {
       const r = await fetch('piano.json', { cache: 'no-cache' });
@@ -521,6 +566,7 @@
     const start = location.hash.slice(1);
     if (SUBJECTS[start]) { current = start; renderSubject(); } else renderSubjects();
     document.documentElement.classList.add('pronto');
+    avviaSync();
   }
   avvia();
 })();

@@ -74,7 +74,21 @@ export function unisciStati(a, b) {
   let snapshot = sa ?? sb ?? null;
   if (sa && sb) snapshot = sb.calcolatoIl > sa.calcolatoIl ? sb : sa;
 
-  return { fatti: { ...fatti }, ore: { ...ore }, saltati, modifiche: { ...modifiche }, snapshot };
+  return { fatti: { ...fatti }, ore: { ...ore }, saltati, modifiche: { ...modifiche }, snapshot, quiz: unisciQuiz(A.quiz, B.quiz) };
+}
+
+/**
+ * Risultati dei quiz: lo storico è l'unione dei tentativi dei due dispositivi
+ * (un tentativo è identificato da ora e materia), le domande viste tengono il
+ * conteggio più alto.
+ */
+function unisciQuiz(a, b) {
+  const perChiave = new Map();
+  for (const t of [...a.storico, ...b.storico]) perChiave.set(`${t.date}|${t.subject}`, t);
+  const storico = [...perChiave.values()].sort((x, y) => y.date - x.date).slice(0, MAX_STORICO);
+  const viste = Object.create(null);
+  for (const [id, n] of [...Object.entries(a.viste), ...Object.entries(b.viste)]) viste[id] = Math.max(viste[id] ?? 0, n);
+  return { storico, viste: { ...viste } };
 }
 
 /** A parità di ora: una data batte "non fatto", e tra due date vince la prima. */
@@ -98,6 +112,11 @@ const RE_DATA = /^\d{4}-\d{2}-\d{2}$/;
 const RE_ID = /^[a-z0-9][a-z0-9.-]{0,79}$/i;
 const MAX_VOCI = 5000;
 const UN_GIORNO = 86400000;
+export const MAX_STORICO = 100;
+const MAX_VISTE = 20000;
+const RE_ARGOMENTO = /^[a-z0-9][a-z0-9-]{0,29}\/[a-z0-9][a-z0-9-]{0,39}$/i; // "economia/kpi"
+const RE_VISTA = /^[a-z0-9][a-z0-9-]{0,29}\/[a-z0-9][a-z0-9-]{0,39}:\d{1,4}$/i; // "economia/kpi:9"
+const intero = (x, min, max) => Number.isInteger(x) && x >= min && x <= max;
 
 /** Vero solo per una data reale "AAAA-MM-GG" (niente 31 febbraio, niente testo in coda). */
 export function dataValida(d) {
@@ -149,7 +168,50 @@ function normalizza(s) {
       if (ok && ora) modifiche[k] = ora;
     }
   }
-  return { fatti, ore, saltati, modifiche, snapshot: snapshotValido(s?.snapshot, adesso) };
+  return { fatti, ore, saltati, modifiche, snapshot: snapshotValido(s?.snapshot, adesso), quiz: quizValido(s?.quiz, adesso) };
+}
+
+/** Storico dei quiz e domande viste: si tiene solo ciò che ha la forma attesa. */
+function quizValido(q, adesso) {
+  const storico = [];
+  for (const t of Array.isArray(q?.storico) ? q.storico.slice(0, MAX_STORICO * 2) : []) {
+    if (!oggetto(t) || !oraValida(t.date, adesso) || !idValido(String(t.subject ?? ''))) continue;
+    if (!intero(t.total, 1, 500) || !intero(t.correct, 0, t.total) || !intero(t.secs, 0, 864000)) continue;
+    const voce = { date: Math.min(t.date, adesso + UN_GIORNO), subject: t.subject, correct: t.correct, total: t.total, secs: t.secs };
+    if (Array.isArray(t.tids)) voce.tids = t.tids.filter((x) => typeof x === 'string' && RE_ARGOMENTO.test(x)).slice(0, 50);
+    if (typeof t.topics === 'string') voce.topics = t.topics.slice(0, 300);
+    storico.push(voce);
+  }
+  storico.sort((x, y) => y.date - x.date);
+  const viste = Object.create(null);
+  if (oggetto(q?.viste)) {
+    for (const [id, n] of Object.entries(q.viste).slice(0, MAX_VISTE)) {
+      if (RE_VISTA.test(id) && intero(n, 1, 1e6)) viste[id] = n;
+    }
+  }
+  return { storico: storico.slice(0, MAX_STORICO), viste };
+}
+
+/* ---------- Risultati dei quiz nel browser ----------
+   La pagina dei quiz li salva in due chiavi proprie; la sincronizzazione li
+   legge e li riscrive da lì, sia dal piano sia dai quiz. */
+const CHIAVI_QUIZ = { storico: 'quiz-history', viste: 'quiz-seen' };
+
+export function leggiQuiz() {
+  const leggi = (k, vuoto) => { try { return JSON.parse(localStorage.getItem(k)) ?? vuoto; } catch { return vuoto; } };
+  return { storico: leggi(CHIAVI_QUIZ.storico, []), viste: leggi(CHIAVI_QUIZ.viste, {}) };
+}
+
+export function scriviQuiz(q) {
+  if (!q) return;
+  // Si unisce a ciò che c'è adesso: nel frattempo la pagina può aver salvato
+  // un tentativo o delle domande viste (l'unione non toglie mai nulla).
+  const adesso = Date.now();
+  const u = unisciQuiz(quizValido(leggiQuiz(), adesso), quizValido(q, adesso));
+  try {
+    localStorage.setItem(CHIAVI_QUIZ.storico, JSON.stringify(u.storico));
+    localStorage.setItem(CHIAVI_QUIZ.viste, JSON.stringify(u.viste));
+  } catch { /* spazio pieno o archiviazione bloccata */ }
 }
 
 /** Il calendario salvato si accetta solo se ha la forma giusta e una data di calcolo valida e non futura. */
@@ -183,6 +245,8 @@ export function impronta(s) {
     s: [...n.saltati].sort(),
     m: ordina(n.modifiche),
     c: n.snapshot?.calcolatoIl ?? null,
+    q: n.quiz.storico.map((t) => `${t.date}|${t.subject}`),
+    v: ordina(n.quiz.viste),
   });
 }
 

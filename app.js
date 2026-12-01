@@ -2,7 +2,7 @@ import {
   costruisciBlocchi, pianifica, creaDisponibilita, appelliDi,
   addDays, diffDays, weekday, lunediDi, oggiISO, parseISO, hashStringa,
 } from './scheduler.js';
-import { creaSync, unisciStati, normalizza } from './sync.js';
+import { creaSync, unisciStati, normalizza, leggiQuiz, scriviQuiz } from './sync.js';
 
 /* =========================================================================
    Costanti e utilità
@@ -1301,7 +1301,8 @@ function importa(testo) {
  * versione diversa del piano, si ricalcola da oggi.
  */
 function applicaUnito(unito, { daSync = false } = {}) {
-  app.locale = { ...app.locale, ...unito };
+  const { quiz: _quiz, ...piano } = unito; // i risultati dei quiz hanno le loro chiavi (vedi sync.js)
+  app.locale = { ...app.locale, ...piano };
   const snap = app.locale.snapshot;
   const saltatiSnap = snap?.saltati ?? null;
   const stessiSaltati = saltatiSnap
@@ -1728,8 +1729,9 @@ function avviaSync() {
       saltati: app.locale.saltati,
       modifiche: app.locale.modifiche ?? {},
       snapshot: app.locale.snapshot,
+      quiz: leggiQuiz(),
     }),
-    applica: (unito) => applicaUnito(unito, { daSync: true }),
+    applica: (unito) => { scriviQuiz(unito.quiz); applicaUnito(unito, { daSync: true }); },
     collegaAccount: (utente) => {
       const id = utente?.id ?? utente?.email ?? null;
       const prima = app.locale.account;

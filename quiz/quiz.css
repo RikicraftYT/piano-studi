@@ -220,3 +220,5 @@
   .q-subj-name { font-size: 23px; }
 }
 @media (prefers-reduced-motion: reduce) { .q-subj, .q-topic, .q-go { transition: none; } .q-subj:hover { transform: none; } }
+.q-sync { color: var(--testo-3); font-size: 13px; margin: 4px 0 0; }
+.q-sync:empty { display: none; }
