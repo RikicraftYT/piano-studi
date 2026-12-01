@@ -28,7 +28,6 @@ const QUIZ_PER_MATERIA = {
   leg: [['sicurezza', 'Sicurezza'], ['legislazione', 'Legislazione']],
   fis2: [['fisica2', '']],
   eco: [['economia', '']],
-  an2: [['analisi2', '']],
 };
 const NOMI_TEMA = { auto: 'automatico', light: 'chiaro', dark: 'scuro' };
 

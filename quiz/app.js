@@ -20,7 +20,6 @@
     legislazione: 'leg',
     fisica2: 'fis2',
     economia: 'eco',
-    analisi2: 'an2',
   };
 
   const app = document.getElementById('quiz-app');
