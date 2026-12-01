@@ -12,9 +12,10 @@ Pensata per essere usata soprattutto dal telefono, ma comoda anche da computer. 
 |---|---|
 | Analisi 2 | blu |
 | Fisica 2 | viola |
-| Elettrotecnica ed Elettronica | verde acqua |
+| Elettronica | ambra |
+| Elettrotecnica | verde acqua |
 | Economia e Organizzazione d'Impresa | corallo |
-| Legislazione aeronautica, Fattori umani e Sicurezza | rosa |
+| Sicurezza, Legislazione aeronautica e Fattori umani | rosa |
 
 Ogni materia ha un colore fisso, usato ovunque nella pagina.
 
@@ -26,11 +27,12 @@ Ogni materia ha un colore fisso, usato ovunque nella pagina.
 - **Avanzamento** — una barra per materia (capitoli, lezioni, pacchetti di slide…) che si aggiorna con le spunte, con l'elenco degli argomenti.
 - **Calendario completo** — tutti i giorni fino all'ultimo esame, con giorni di studio, di ripasso, liberi e non disponibili.
 - **Piano che si adatta** — se un giorno salta, il lavoro rimasto viene ridistribuito sui giorni successivi rispettando le date degli esami, le ore disponibili e i giorni in cui non si può studiare. Ogni modifica si può annullare.
-- **Più dispositivi** — i progressi si possono esportare e importare (file o codice da copiare) per passarli dal telefono al computer e viceversa.
+- **Più dispositivi** — accedendo con un account, spunte e giorni saltati restano allineati tra telefono e computer (database Neon). In alternativa i progressi si possono esportare e importare con un file o un codice.
+- **Come studiare** — le fasi della sessione e un metodo per ogni materia, ricavato dal materiale del corso.
 - **Tema chiaro e scuro**, automatico o a scelta.
 
 ## Come è fatto
 
 Un sito statico in HTML, CSS e JavaScript, senza framework. Il piano (materie, esami, argomenti, ore disponibili) sta in un unico file di dati separato dalla logica; le sessioni giorno per giorno vengono calcolate a partire da quei dati.
 
-I progressi restano nel browser di chi usa la pagina: non vengono inviati da nessuna parte.
+Senza account i progressi restano solo nel browser. Con l'account vengono salvati su un database Neon, protetto in modo che ogni utente veda solo i propri dati.
