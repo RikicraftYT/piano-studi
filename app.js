@@ -2,16 +2,19 @@ import {
   costruisciBlocchi, pianifica, creaDisponibilita, appelliDi,
   addDays, diffDays, weekday, lunediDi, oggiISO, parseISO, hashStringa,
 } from './scheduler.js';
-import { creaSync, unisciStati } from './sync.js';
+import { creaSync, unisciStati, normalizza } from './sync.js';
 
 /* =========================================================================
    Costanti e utilità
    ========================================================================= */
 
-const CHIAVE = 'piano-studi:v1';
+const CHIAVE_VERA = 'piano-studi:v1';
+// Con ?oggi= (data simulata) si usa una copia a parte, così il piano vero non viene toccato.
+const CHIAVE = /[?&]oggi=/.test(location.search) ? `${CHIAVE_VERA}:prova` : CHIAVE_VERA;
 const VERSIONE_EXPORT = 1;
+const MAX_IMPORTAZIONE = 2 * 1024 * 1024; // byte
 // Si incrementa quando cambia il modo di calcolare il piano: forza un ricalcolo su tutti i dispositivi.
-const VERSIONE_MOTORE = 2;
+const VERSIONE_MOTORE = 3;
 
 const TIPI = { teoria: 'Teoria', esercizi: 'Esercizi', quiz: 'Quiz', ripasso: 'Ripasso' };
 const GIORNI_INIZIALI = ['L', 'M', 'M', 'G', 'V', 'S', 'D'];
@@ -58,6 +61,14 @@ function fmtDurata(min) {
   return m ? `${h}h ${m}m` : `${h}h`;
 }
 
+/** Forma compatta per le celle strette della settimana: "5h30", "45m". */
+function fmtDurataBreve(min) {
+  const h = Math.floor(min / 60);
+  const m = Math.round(min % 60);
+  if (!h) return `${m}m`;
+  return m ? `${h}h${String(m).padStart(2, '0')}` : `${h}h`;
+}
+
 const formatter = new Map();
 function fmtData(iso, opzioni) {
   const chiave = JSON.stringify(opzioni);
@@ -98,7 +109,7 @@ const app = {
 };
 
 function statoVuoto() {
-  return { fatti: {}, saltati: [], modifiche: {}, snapshot: null, tema: 'auto' };
+  return { fatti: {}, saltati: [], modifiche: {}, snapshot: null, tema: 'auto', account: null };
 }
 
 function caricaLocale() {
@@ -106,7 +117,18 @@ function caricaLocale() {
     const raw = localStorage.getItem(CHIAVE);
     if (raw) {
       const dati = JSON.parse(raw);
-      return { ...statoVuoto(), ...dati, fatti: dati.fatti ?? {}, saltati: dati.saltati ?? [], modifiche: dati.modifiche ?? {} };
+      // Stessa validazione dei dati importati o scaricati: un valore corrotto
+      // (per esempio da un'importazione di una versione precedente) viene scartato.
+      const n = normalizza(dati);
+      return {
+        ...statoVuoto(),
+        tema: TEMI.includes(dati.tema) ? dati.tema : 'auto',
+        account: typeof dati.account === 'string' ? dati.account : null,
+        fatti: n.fatti,
+        saltati: n.saltati,
+        modifiche: n.modifiche,
+        snapshot: n.snapshot,
+      };
     }
   } catch {
     app.storageOk = false;
@@ -139,7 +161,9 @@ function fatto(id) {
 /** Segna l'ora di una modifica, per unire correttamente i dati di più dispositivi. */
 function segna(chiave) {
   app.locale.modifiche ??= {};
-  app.locale.modifiche[chiave] = Date.now();
+  // Sempre più recente dell'ora già registrata: una modifica fatta qui vince
+  // anche se un altro dispositivo ha l'orologio un po' avanti.
+  app.locale.modifiche[chiave] = Math.max(Date.now(), (app.locale.modifiche[chiave] ?? 0) + 1);
 }
 
 /**
@@ -313,8 +337,8 @@ function ripianificaDopoSpunte(ids, { sempre = false } = {}) {
 function ciSonoBlocchiOrfani() {
   const ass = app.locale.snapshot?.assegnazioni ?? {};
   const nonPian = new Set(app.locale.snapshot?.nonPianificati ?? []);
-  return app.blocchi.some((b) => !fatto(b.id) && !ass[b.id] && !nonPian.has(b.id)
-    && !(b.fase === 'preappello' && b.appello <= app.oggi));
+  // Il ripasso prima di un appello intermedio è facoltativo: se non trova posto non conta.
+  return app.blocchi.some((b) => b.fase !== 'preappello' && !fatto(b.id) && !ass[b.id] && !nonPian.has(b.id));
 }
 
 /**
@@ -325,7 +349,9 @@ function raggruppa(lista) {
   const out = [];
   for (const b of lista) {
     const ult = out.at(-1);
-    if (ult && b.argomento && ult.materia === b.materia && ult.argomento === b.argomento
+    // Stesso argomento (o, per i ripassi, stesso titolo e stessa fase) e stesso tipo, parti consecutive.
+    const chiave = (x) => x.argomento ?? `${x.fase}|${x.titolo}|${x.appello ?? ''}`;
+    if (ult && ult.materia === b.materia && chiave(ult) === chiave(b)
       && ult.tipo === b.tipo && ult.ultimoIndice + 1 === b.indice) {
       ult.blocchi.push(b);
       ult.durata += b.durata;
@@ -337,6 +363,7 @@ function raggruppa(lista) {
       blocchi: [b],
       materia: b.materia,
       argomento: b.argomento,
+      appello: b.appello,
       titolo: b.titolo,
       rif: b.rif,
       tipo: b.tipo,
@@ -490,10 +517,10 @@ function htmlChipGiorno(info) {
 function htmlAzioniGiorno(info) {
   const azioni = [];
   if (info.tipo === 'saltato' && info.data >= app.oggi) {
-    azioni.push(`<button class="btn btn--secondario" type="button" data-azione="ripristina" data-giorno="${info.data}">${ICONE.ripristina}<span>Rendi di nuovo disponibile</span></button>`);
+    azioni.push(`<button class="btn btn--secondario" type="button" data-azione="ripristina" data-giorno="${esc(info.data)}">${ICONE.ripristina}<span>Rendi di nuovo disponibile</span></button>`);
   } else if (info.data >= app.oggi && info.sessioni.some((x) => !fattaS(x))) {
     const quale = info.data === app.oggi ? 'oggi' : 'questo giorno';
-    azioni.push(`<button class="btn btn--secondario" type="button" data-azione="salta" data-giorno="${info.data}">${ICONE.salta}<span>Salta ${quale} e sposta il resto</span></button>`);
+    azioni.push(`<button class="btn btn--secondario" type="button" data-azione="salta" data-giorno="${esc(info.data)}">${ICONE.salta}<span>Salta ${quale} e sposta il resto</span></button>`);
   }
   return azioni.length ? `<div class="azioni">${azioni.join('')}</div>` : '';
 }
@@ -551,8 +578,10 @@ function renderAvvisi() {
     avvisi.push(`<div class="avviso avviso--attenzione">${ICONE.avviso}<p>Questo browser non permette di salvare i progressi (forse sei in navigazione privata). Le spunte andranno perse alla chiusura.</p></div>`);
   }
 
-  const nonPian = (app.locale.snapshot?.nonPianificati ?? []).filter((id) => app.perId.has(id) && !fatto(id));
-  if (nonPian.length) {
+  // Contano solo le materie con un appello ancora davanti: dopo l'ultimo esame non ha senso avvisare.
+  const nonPian = (app.locale.snapshot?.nonPianificati ?? [])
+    .filter((id) => app.perId.has(id) && !fatto(id) && materiaAperta(app.perId.get(id).materia));
+  if (nonPian.length && app.oggi < app.fine) {
     const perMateria = new Map();
     for (const id of nonPian) {
       const b = app.perId.get(id);
@@ -562,13 +591,8 @@ function renderAvvisi() {
       const m = app.materie.get(mid);
       const appelli = appelliDi(m);
       const esame = appelli.at(-1);
-      const passato = esame && esame <= app.oggi;
-      const quale = appelli.length > 1 ? `dell'ultimo appello (${dataCorta(esame)})` : `dell'esame del ${esame ? dataCorta(esame) : ''}`;
-      const motivo = !esame
-        ? 'da pianificare: manca la data dell\'esame'
-        : passato
-          ? `l'ultimo appello (${dataCorta(esame)}) è passato`
-          : `non entrano prima ${quale}`;
+      const quale = appelli.length > 1 ? `dell'ultimo appello (${dataCorta(esame)})` : `dell'esame (${esame ? dataCorta(esame) : ''})`;
+      const motivo = esame ? `non entrano prima ${quale}` : 'da pianificare: manca la data dell\'esame';
       return `<li><span class="pallino" style="--c:${esc(m.colore)}"></span><span><strong>${esc(m.nomeBreve ?? m.nome)}</strong>: ${fmtDurata(min)} di lavoro ${motivo}.</span></li>`;
     });
     const b = bilancio();
@@ -578,7 +602,11 @@ function renderAvvisi() {
     avvisi.push(`<div class="avviso avviso--attenzione">${ICONE.avviso}<div><p><strong>Il tempo non basta per tutto.</strong></p>${sintesi}<p class="avviso__nota">Per ora restano fuori dal calendario:</p><ul class="avviso__lista">${righe.join('')}</ul><p class="avviso__nota">Segna come fatti gli argomenti che hai già studiato, aggiungi ore o libera qualche giorno.</p></div></div>`);
   }
 
-  box.innerHTML = avvisi.join('');
+  const html = avvisi.join('');
+  if (box.dataset.html !== html) {
+    box.innerHTML = html;
+    box.dataset.html = html;
+  }
 }
 
 /** Il prossimo appello (oggi compreso) di una materia, o l'ultimo se sono tutti passati. */
@@ -594,13 +622,21 @@ function prossimoAppello(m) {
  * fare (sessioni future, rimaste indietro o fuori dal calendario) contro i
  * minuti disponibili. Scende esattamente di quanto si segna come fatto.
  */
+/** Vero se la materia ha ancora un appello da oggi in poi (o non ha ancora una data). */
+function materiaAperta(id) {
+  const m = app.materie.get(id);
+  if (!m) return false;
+  const ultimo = appelliDi(m).at(-1);
+  return !ultimo || ultimo >= app.oggi; // senza data d'esame resta aperta (e va segnalata)
+}
+
 function bilancio() {
   const ass = app.locale.snapshot?.assegnazioni ?? {};
   const fuori = new Set(app.locale.snapshot?.nonPianificati ?? []);
   let lavoro = 0;
   for (const b of app.blocchi) {
-    if (fatto(b.id)) continue;
-    if (b.fase === 'preappello' && b.appello <= app.oggi) continue;
+    if (fatto(b.id) || !materiaAperta(b.materia)) continue;
+    if (b.fase === 'preappello') continue;
     if (ass[b.id] || fuori.has(b.id)) lavoro += b.durata;
   }
   let ore = 0;
@@ -722,7 +758,11 @@ function aggiornaRiepiloghi() {
   }
 }
 
-function renderSettimana({ conDettaglio = true } = {}) {
+function renderSettimana(opzioni) {
+  conFocus(() => renderSettimanaSubito(opzioni));
+}
+
+function renderSettimanaSubito({ conDettaglio = true } = {}) {
   const lun = app.settimana;
   const dom = addDays(lun, 6);
   const stessoMese = parseISO(lun).getUTCMonth() === parseISO(dom).getUTCMonth();
@@ -757,7 +797,8 @@ function renderSettimana({ conDettaglio = true } = {}) {
       nota = info.esami.length ? 'Esame' : 'Orale';
       stileEsame = ` style="--c:${esc((info.esami[0] ?? info.orali[0]).colore)}"`;
     } else if (info.tipo === 'non-disponibile' || info.tipo === 'saltato') nota = '—';
-    else if (info.minuti) nota = fmtDurata(info.minuti);
+    else if (info.minuti && info.fatte.length === info.sessioni.length) nota = '✓ fatto';
+    else if (info.minuti) nota = fmtDurataBreve(info.minuti);
     else if (info.tipo === 'libero') nota = 'libero';
 
     const etichetta = [
@@ -770,7 +811,7 @@ function renderSettimana({ conDettaglio = true } = {}) {
     ].filter(Boolean).join(', ');
 
     celle.push(`
-      <button class="${classi.join(' ')}" type="button" data-giorno="${d}" aria-pressed="${d === app.selezionato}" aria-label="${esc(etichetta)}"${stileEsame}>
+      <button class="${classi.join(' ')}" type="button" data-giorno="${esc(d)}" aria-pressed="${d === app.selezionato}" aria-label="${esc(etichetta)}"${stileEsame}>
         <span class="g__sett">${GIORNI_INIZIALI[i]}</span>
         <span class="g__num">${parseISO(d).getUTCDate()}</span>
         <span class="g__barra">${segmenti}</span>
@@ -986,7 +1027,7 @@ function renderCalendario() {
       if (fuori) {
         celle.push(`<span class="${classi.join(' ')}" aria-hidden="true"><span class="c__num">${g}</span></span>`);
       } else {
-        celle.push(`<button class="${classi.join(' ')}" type="button" data-giorno="${d}" aria-label="${esc(etichetta)}"${stile}><span class="c__num">${g}</span>${segno}</button>`);
+        celle.push(`<button class="${classi.join(' ')}" type="button" data-giorno="${esc(d)}" aria-label="${esc(etichetta)}"${stile}><span class="c__num">${g}</span>${segno}</button>`);
       }
     }
     return `
@@ -1011,10 +1052,43 @@ function renderPiede() {
   $('#piede').innerHTML = `
     <p>Piano calcolato il ${esc(quando)}. ${app.sync?.info().email
     ? `I progressi si sincronizzano con il tuo account (${esc(app.sync.info().email)}).`
-    : `I progressi sono salvati in questo browser: per vederli anche su un altro dispositivo <button class="link-btn" type="button" data-azione="apri-impostazioni">accedi o esporta</button>.`}</p>`;
+    : `I progressi sono salvati in questo browser: per vederli anche su un altro dispositivo <button class="link-btn" type="button" data-azione="apri-impostazioni">accedi o esporta</button>.`}${app.sync?.info().stato === 'errore'
+    ? ` <span class="piede__errore">Sincronizzazione non riuscita (${esc(app.sync.info().errore)}): riprovo tra poco.</span>` : ''}</p>`;
+}
+
+/**
+ * Esegue un ridisegno conservando il focus della tastiera: se l'elemento
+ * attivo viene sostituito, si rimette il focus sul suo equivalente nuovo.
+ */
+function conFocus(fn) {
+  const a = document.activeElement;
+  let sel = null;
+  if (a && a !== document.body) {
+    const contenitore = a.closest('[id]');
+    const dove = contenitore ? `#${CSS.escape(contenitore.id)} ` : '';
+    for (const attr of ['blocchi', 'giorno', 'argomento', 'azione', 'metodo']) {
+      const v = a.dataset?.[attr];
+      if (v !== undefined) {
+        const nome = attr.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+        sel = `${dove}[data-${nome}="${CSS.escape(v)}"]`;
+        if (a.dataset.materia) sel += `[data-materia="${CSS.escape(a.dataset.materia)}"]`;
+        break;
+      }
+    }
+  }
+  fn();
+  if (sel && !document.activeElement?.isConnected) {
+    document.querySelector(sel)?.focus({ preventScroll: true });
+  } else if (sel && document.activeElement === document.body) {
+    document.querySelector(sel)?.focus({ preventScroll: true });
+  }
 }
 
 function renderTutto() {
+  conFocus(renderTuttoSubito);
+}
+
+function renderTuttoSubito() {
   renderTestata();
   renderAvvisi();
   renderEsami();
@@ -1043,6 +1117,14 @@ function aggiornaDopoSpunta() {
   // Settimana: ridisegno solo le celle, il dettaglio resta com'è (checkbox già sincronizzate sopra).
   renderSettimana({ conDettaglio: false });
   aggiornaRiepiloghi();
+  const titoloIndietro = $('#oggi-contenuto .indietro__titolo span');
+  if (titoloIndietro) {
+    const ind = rimasteIndietro();
+    const min = ind.reduce((t, x) => t + x.b.durata, 0);
+    titoloIndietro.textContent = ind.length
+      ? `${ind.length} ${ind.length === 1 ? 'sessione rimasta' : 'sessioni rimaste'} indietro · ${fmtDurata(min)}`
+      : 'Nessuna sessione rimasta indietro';
+  }
   const tuttoFatto = $('#oggi-contenuto .complimenti');
   const info = infoGiorno(app.oggi);
   const completo = info.sessioni.length && info.fatte.length === info.sessioni.length;
@@ -1174,7 +1256,7 @@ function renderImpostazioni() {
       ${saltati.length ? `
         <p class="imp__testo">Giorni saltati:</p>
         <ul class="saltati">
-          ${saltati.map((d) => `<li><span>${esc(dataLunga(d))}</span>${d >= app.oggi ? `<button class="testo-btn" type="button" data-azione="ripristina" data-giorno="${d}">Ripristina</button>` : ''}</li>`).join('')}
+          ${saltati.map((d) => `<li><span>${esc(dataLunga(d))}</span>${d >= app.oggi ? `<button class="testo-btn" type="button" data-azione="ripristina" data-giorno="${esc(d)}">Ripristina</button>` : ''}</li>`).join('')}
         </ul>` : ''}
     </section>
 
@@ -1219,7 +1301,21 @@ async function decomprimi(codice) {
   if (testa === 'PS1z.') {
     if (typeof DecompressionStream !== 'function') throw new Error('Questo browser non sa leggere codici compressi: usa il file.');
     const stream = new Blob([daBase64url(corpo)]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-    return await new Response(stream).text();
+    // Un codice troppo grande (o costruito apposta) non deve bloccare la pagina.
+    const lettore = stream.getReader();
+    const parti = [];
+    let totale = 0;
+    for (;;) {
+      const { done, value } = await lettore.read();
+      if (done) break;
+      totale += value.length;
+      if (totale > MAX_IMPORTAZIONE) {
+        await lettore.cancel();
+        throw new Error('Il codice è troppo grande per essere un file di progressi.');
+      }
+      parti.push(value);
+    }
+    return new TextDecoder().decode(await new Blob(parti).arrayBuffer());
   }
   if (pulito.startsWith('{')) return pulito;
   throw new Error('Codice non riconosciuto.');
@@ -1327,7 +1423,7 @@ function saltaGiorno(data) {
   const prima = copiaStato();
   if (!app.locale.saltati.includes(data)) app.locale.saltati.push(data);
   segna(`s:${data}`);
-  ricalcola(maxISO(data, app.oggi));
+  ricalcola(maxISO(app.inizio, maxISO(data, app.oggi)));
   renderTutto();
   const quale = data === app.oggi ? 'Oggi saltato' : `${dataLunga(data)} saltato`;
   toast(`${quale}: le sessioni sono state spostate in avanti.`, {
@@ -1340,7 +1436,7 @@ function ripristinaGiorno(data) {
   const prima = copiaStato();
   app.locale.saltati = app.locale.saltati.filter((d) => d !== data);
   segna(`s:${data}`);
-  ricalcola(maxISO(data, app.oggi));
+  ricalcola(maxISO(app.inizio, maxISO(data, app.oggi)));
   renderTutto();
   if ($('#dialogo-impostazioni').open) renderImpostazioni();
   toast(`${dataLunga(data)} è di nuovo disponibile.`, {
@@ -1352,7 +1448,7 @@ function ripristinaGiorno(data) {
 function ricalcolaDaOggi() {
   const prima = copiaStato();
   const indietro = rimasteIndietro().length;
-  ricalcola(app.oggi);
+  ricalcola(maxISO(app.inizio, app.oggi));
   renderTutto();
   toast(indietro ? `Piano ricalcolato: ${indietro} ${indietro === 1 ? 'sessione ridistribuita' : 'sessioni ridistribuite'}.` : 'Piano ricalcolato da oggi.', {
     azione: 'Annulla',
@@ -1687,6 +1783,9 @@ function mostraErrore(msg) {
 function avviaSync() {
   const url = app.piano.sincronizzazione?.neonUrl;
   if (!url) return;
+  // In modalità data simulata niente sincronizzazione (salvo prove esplicite),
+  // per non mandare al server progressi di prova.
+  if (app.oggiForzato && !new URLSearchParams(location.search).has('prova-sync')) return;
   app.sync = creaSync({
     url,
     carica: () => ({
@@ -1696,6 +1795,22 @@ function avviaSync() {
       snapshot: app.locale.snapshot,
     }),
     applica: (unito) => applicaUnito(unito, { daSync: true }),
+    collegaAccount: (utente) => {
+      const id = utente?.id ?? utente?.email ?? null;
+      const prima = app.locale.account;
+      const haProgressi = Object.values(app.locale.fatti).some(Boolean) || app.locale.saltati.length > 0;
+      if (prima && id && prima !== id && haProgressi) {
+        const unisci = confirm('In questo browser ci sono i progressi di un altro account.\n\nOK: uniscili a questo account.\nAnnulla: usa solo i progressi di questo account.');
+        if (!unisci) {
+          app.locale = { ...statoVuoto(), tema: app.locale.tema };
+          aggiornaDisponibilita();
+          ricalcola(maxISO(app.inizio, app.oggi));
+          renderTutto();
+        }
+      }
+      app.locale.account = id;
+      salvaLocale({ daSync: true });
+    },
     avvisa: () => {
       if ($('#dialogo-impostazioni').open) {
         const box = $('#imp-sync');
@@ -1751,8 +1866,10 @@ async function avvia() {
 
   preparaPiano(piano);
   let aggiornato = false;
-  if (!app.locale.snapshot) {
-    ricalcola(maxISO(app.inizio, app.oggi));
+  const daAtteso = maxISO(app.inizio, app.oggi);
+  if (!app.locale.snapshot || (app.locale.snapshot.da && app.locale.snapshot.da > daAtteso)) {
+    // Nessun piano, o un piano calcolato "dal futuro" (per esempio con una data simulata).
+    ricalcola(daAtteso);
   } else if (app.locale.snapshot.hash !== app.hash) {
     ricalcola(maxISO(app.inizio, app.oggi));
     aggiornato = true;

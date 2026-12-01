@@ -19,9 +19,9 @@
 export function unisciStati(a, b) {
   const A = normalizza(a);
   const B = normalizza(b);
-  const fatti = {};
+  const fatti = Object.create(null);
   const saltati = [];
-  const modifiche = {};
+  const modifiche = Object.create(null);
 
   const idFatti = new Set([
     ...Object.keys(A.fatti), ...Object.keys(B.fatti),
@@ -60,9 +60,9 @@ export function unisciStati(a, b) {
   const sa = A.snapshot;
   const sb = B.snapshot;
   let snapshot = sa ?? sb ?? null;
-  if (sa && sb) snapshot = (sb.calcolatoIl ?? '') > (sa.calcolatoIl ?? '') ? sb : sa;
+  if (sa && sb) snapshot = sb.calcolatoIl > sa.calcolatoIl ? sb : sa;
 
-  return { fatti, saltati, modifiche, snapshot };
+  return { fatti: { ...fatti }, saltati, modifiche: { ...modifiche }, snapshot };
 }
 
 /** A parità di ora: una data batte "non fatto", e tra due date vince la prima. */
@@ -78,14 +78,75 @@ function chiavi(mod, prefisso) {
   return Object.keys(mod).filter((k) => k.startsWith(prefisso)).map((k) => k.slice(prefisso.length));
 }
 
+/* ---------- Validazione dei dati in arrivo ----------
+   Tutto ciò che arriva da un file importato, da un codice incollato o dal
+   server passa da qui: si tiene solo ciò che ha la forma attesa. */
+
+const RE_DATA = /^\d{4}-\d{2}-\d{2}$/;
+const RE_ID = /^[a-z0-9][a-z0-9.-]{0,79}$/i;
+const MAX_VOCI = 5000;
+const UN_GIORNO = 86400000;
+
+/** Vero solo per una data reale "AAAA-MM-GG" (niente 31 febbraio, niente testo in coda). */
+export function dataValida(d) {
+  if (typeof d !== 'string' || !RE_DATA.test(d)) return false;
+  const t = new Date(`${d}T00:00:00Z`);
+  return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d;
+}
+
+const idValido = (id) => RE_ID.test(id) && !['__proto__', 'constructor', 'prototype'].includes(id);
+
+/** Un'ora di modifica valida: numero finito, positivo, non oltre un giorno nel futuro. */
+function oraValida(t, adesso) {
+  return typeof t === 'number' && Number.isFinite(t) && t > 0 ? Math.min(t, adesso + UN_GIORNO) : null;
+}
+
+function oggetto(x) {
+  return x !== null && typeof x === 'object' && !Array.isArray(x);
+}
+
 function normalizza(s) {
+  const adesso = Date.now();
+  const fatti = Object.create(null);
+  if (oggetto(s?.fatti)) {
+    for (const [id, v] of Object.entries(s.fatti).slice(0, MAX_VOCI)) {
+      if (!idValido(id)) continue;
+      if (v === true || v === false || dataValida(v)) fatti[id] = v;
+    }
+  }
+  const saltati = Array.isArray(s?.saltati)
+    ? [...new Set(s.saltati.filter(dataValida))].slice(0, MAX_VOCI) : [];
+  const modifiche = Object.create(null);
+  if (oggetto(s?.modifiche)) {
+    for (const [k, t] of Object.entries(s.modifiche).slice(0, MAX_VOCI * 2)) {
+      const ok = (k.startsWith('f:') && idValido(k.slice(2))) || (k.startsWith('s:') && dataValida(k.slice(2)));
+      const ora = oraValida(t, adesso);
+      if (ok && ora) modifiche[k] = ora;
+    }
+  }
+  return { fatti, saltati, modifiche, snapshot: snapshotValido(s?.snapshot, adesso) };
+}
+
+/** Il calendario salvato si accetta solo se ha la forma giusta e una data di calcolo valida e non futura. */
+function snapshotValido(x, adesso) {
+  if (!oggetto(x) || typeof x.hash !== 'string' || !oggetto(x.assegnazioni)) return null;
+  const quando = Date.parse(x.calcolatoIl);
+  if (Number.isNaN(quando) || quando > adesso + UN_GIORNO) return null;
+  const assegnazioni = {};
+  for (const [id, d] of Object.entries(x.assegnazioni).slice(0, MAX_VOCI)) {
+    if (idValido(id) && dataValida(d)) assegnazioni[id] = d;
+  }
   return {
-    fatti: s?.fatti && typeof s.fatti === 'object' ? s.fatti : {},
-    saltati: Array.isArray(s?.saltati) ? s.saltati.filter((d) => typeof d === 'string') : [],
-    modifiche: s?.modifiche && typeof s.modifiche === 'object' ? s.modifiche : {},
-    snapshot: s?.snapshot && typeof s.snapshot === 'object' ? s.snapshot : null,
+    hash: x.hash,
+    da: dataValida(x.da) ? x.da : null,
+    calcolatoIl: new Date(quando).toISOString(),
+    saltati: Array.isArray(x.saltati) ? x.saltati.filter(dataValida) : [],
+    assegnazioni,
+    nonPianificati: Array.isArray(x.nonPianificati) ? x.nonPianificati.filter((id) => typeof id === 'string' && idValido(id)) : [],
   };
 }
+
+export { normalizza };
 
 /** Rappresentazione stabile della parte sincronizzata, per capire se è cambiato qualcosa. */
 export function impronta(s) {
@@ -104,6 +165,17 @@ export function impronta(s) {
    ========================================================================= */
 
 const TABELLA = 'progressi';
+// Ricorda che su questo browser c'è stato un accesso: solo allora l'SDK di
+// Neon (circa 640 KB) si carica all'apertura. Altrimenti si carica al login.
+const CHIAVE_ACCESSO = 'piano-studi:sync';
+const ricorda = (si) => { try { if (si) localStorage.setItem(CHIAVE_ACCESSO, '1'); else localStorage.removeItem(CHIAVE_ACCESSO); } catch { /* niente */ } };
+const ricordato = () => { try { return localStorage.getItem(CHIAVE_ACCESSO) === '1'; } catch { return false; } };
+const RIPROVA_MS = 60000;
+
+function sessioneScaduta(e) {
+  const testo = `${e?.code ?? ''} ${e?.message ?? ''} ${e?.status ?? ''}`.toLowerCase();
+  return testo.includes('pgrst301') || testo.includes('pgrst302') || testo.includes('jwt') || testo.includes('401');
+}
 
 /**
  * Crea il gestore della sincronizzazione.
@@ -112,7 +184,7 @@ const TABELLA = 'progressi';
  * - `applica`: funzione che riceve lo stato unito e lo salva/mostra.
  * - `avvisa`: funzione chiamata a ogni cambio di stato della sincronizzazione.
  */
-export function creaSync({ url: indirizzo, carica, applica, avvisa = () => {} }) {
+export function creaSync({ url: indirizzo, carica, applica, avvisa = () => {}, collegaAccount = () => {} }) {
   const url = indirizzoDatabase(indirizzo);
   let client = null;
   let utente = null;
@@ -135,12 +207,14 @@ export function creaSync({ url: indirizzo, carica, applica, avvisa = () => {} })
 
   async function avvia() {
     if (!url) { imposta('spento'); return; }
+    if (!ricordato()) { imposta('disconnesso'); return; }
     imposta('caricamento');
     try {
       const c = await prendiClient();
       const { data } = await c.auth.getSession();
       utente = data?.session ? (data.user ?? data.session.user ?? null) : null;
       if (utente) {
+        collegaAccount(utente);
         imposta('collegato');
         await sincronizza();
       } else {
@@ -155,6 +229,8 @@ export function creaSync({ url: indirizzo, carica, applica, avvisa = () => {} })
     const c = await prendiClient();
     const r = await chiamaAuth(() => c.auth.signIn.email({ email, password }));
     utente = r.data?.user ?? null;
+    ricorda(true);
+    collegaAccount(utente);
     imposta('collegato');
     await sincronizza();
   }
@@ -167,6 +243,8 @@ export function creaSync({ url: indirizzo, carica, applica, avvisa = () => {} })
       imposta('disconnesso');
       return;
     }
+    ricorda(true);
+    collegaAccount(utente);
     imposta('collegato');
     await sincronizza();
   }
@@ -174,6 +252,7 @@ export function creaSync({ url: indirizzo, carica, applica, avvisa = () => {} })
   async function esci() {
     const c = await prendiClient();
     await c.auth.signOut();
+    ricorda(false);
     utente = null;
     imposta('disconnesso');
   }
@@ -202,7 +281,13 @@ export function creaSync({ url: indirizzo, carica, applica, avvisa = () => {} })
         ultima = new Date();
         imposta('collegato');
       } catch (e) {
-        imposta('errore', messaggio(e));
+        if (sessioneScaduta(e)) {
+          utente = null;
+          imposta('disconnesso', 'Sessione scaduta: accedi di nuovo.');
+        } else {
+          imposta('errore', messaggio(e));
+          programma(RIPROVA_MS); // nuovo tentativo più tardi (rete assente, servizio non raggiungibile)
+        }
       } finally {
         inCorso = null;
         if (ancora) { ancora = false; programma(500); }

@@ -24,3 +24,8 @@ CREATE POLICY propri_progressi ON progressi
 -- spuntato «Grant public schema access»; se lo era, non fanno danni).
 GRANT USAGE ON SCHEMA public TO authenticated;
 GRANT SELECT, INSERT, UPDATE ON progressi TO authenticated;
+
+-- Limite di dimensione dei dati di ogni utente (512 KB, ampiamente sufficiente):
+-- chiunque può registrarsi, così nessuno può riempire il database.
+ALTER TABLE progressi DROP CONSTRAINT IF EXISTS dati_dimensione;
+ALTER TABLE progressi ADD CONSTRAINT dati_dimensione CHECK (pg_column_size(dati) < 524288);

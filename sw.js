@@ -1,6 +1,6 @@
 // Service worker: rete prima, cache come riserva.
 // Così la pagina mostra sempre il piano più aggiornato, ma funziona anche offline.
-const CACHE = 'piano-studi-v12';
+const CACHE = 'piano-studi-v13';
 const FILE = [
   './',
   'index.html',
@@ -11,7 +11,11 @@ const FILE = [
   'piano.json',
   'manifest.webmanifest',
   'icons/icon.svg',
+  'icons/icon-192.png',
+  'icons/apple-touch-icon.png',
 ];
+// Se la rete non risponde entro questo tempo e c'è una copia salvata, si usa quella.
+const ATTESA_RETE_MS = 4000;
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILE)).then(() => self.skipWaiting()));
@@ -28,15 +32,18 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  const dallaRete = fetch(req).then((risposta) => {
+    if (risposta.status === 200 && risposta.type === 'basic') {
+      const copia = risposta.clone();
+      e.waitUntil(caches.open(CACHE).then((c) => c.put(req, copia)));
+    }
+    return risposta;
+  });
+  const dallaCache = () => caches.match(req, { ignoreSearch: true });
+  // Rete prima; con una connessione lenta, dopo qualche secondo la copia salvata.
+  const lenta = new Promise((ok) => setTimeout(ok, ATTESA_RETE_MS)).then(dallaCache);
   e.respondWith(
-    fetch(req)
-      .then((risposta) => {
-        if (risposta.status === 200 && risposta.type === 'basic') {
-          const copia = risposta.clone();
-          e.waitUntil(caches.open(CACHE).then((c) => c.put(req, copia)));
-        }
-        return risposta;
-      })
-      .catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match('./'))),
+    Promise.race([dallaRete, lenta.then((r) => r || dallaRete)])
+      .catch(() => dallaCache().then((r) => r || caches.match('./'))),
   );
 });

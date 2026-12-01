@@ -58,6 +58,8 @@ const arrotonda15 = (min) => Math.max(0, Math.round(min / 15) * 15);
 /** Divide `minuti` in blocchi da al massimo `max`, multipli di 15 e il più possibile uguali. */
 function dividi(minuti, max) {
   if (minuti <= 0) return [];
+  // Durata massima valida: multiplo di 15, almeno 15 (protegge da valori sbagliati in piano.json).
+  max = Math.max(15, Math.floor((Number(max) || 90) / 15) * 15);
   const n = Math.ceil(minuti / max);
   const quarti = minuti / 15;
   const base = Math.floor(quarti / n);
@@ -375,10 +377,7 @@ export function pianifica(piano, blocchi, { da, saltati = [], occupati = {} } = 
       }
     }
   }
-  for (const s of st) {
-    const futuri = new Set(s.finestrePre.map((f) => f.data));
-    s.pre = s.pre.filter((b) => futuri.has(b.appello));
-  }
+  for (const s of st) s.pre = s.pre.filter((b) => b.appello > da);
 
   // Ore davvero disponibili per ogni materia: i giorni riservati al ripasso o
   // all'orale di un'altra materia non contano.
@@ -420,6 +419,8 @@ export function pianifica(piano, blocchi, { da, saltati = [], occupati = {} } = 
     if (i >= s.inizioRipasso) {
       const resto = minuti(s.studio) + minuti(s.ripasso);
       return {
+        // Nei giorni di ripasso si finisce prima lo studio rimasto, poi si ripassa:
+        // se il tempo non basta è meglio perdere un po' di ripasso che un argomento.
         candidati: [...s.studio, ...s.ripasso].filter(disponibile),
         focus: true,
         urgenza: resto / Math.max(s.capTra(i, s.indiceEsame), 1),
@@ -435,6 +436,7 @@ export function pianifica(piano, blocchi, { da, saltati = [], occupati = {} } = 
   }
 
   const avanzo = [...capacita]; // minuti ancora liberi in ogni giorno
+  const materieDelGiorno = giorni.map(() => new Set());
 
   for (let i = 0; i < giorni.length; i++) {
     const data = giorni[i];
@@ -491,6 +493,7 @@ export function pianifica(piano, blocchi, { da, saltati = [], occupati = {} } = 
       assegnazioni[b.id] = data;
       libero -= b.durata;
       avanzo[i] = libero;
+      materieDelGiorno[i].add(s.m.id);
       s.credito -= b.durata;
       materieOggi.add(s.m.id);
       s.studio = s.studio.filter((y) => y !== b);
@@ -501,21 +504,43 @@ export function pianifica(piano, blocchi, { da, saltati = [], occupati = {} } = 
   }
 
   // Secondo passaggio: ciò che è rimasto fuori va nei ritagli liberi prima
-  // della scadenza, partendo dai giorni più vicini all'esame.
+  // della scadenza, partendo dai giorni più vicini all'esame, con tre regole:
+  // - al massimo `maxMateriePerGiorno` materie al giorno;
+  // - l'ordine di studio non si inverte (un blocco non va prima di uno che
+  //   lo precede nel programma, né dopo uno che lo segue);
+  // - il ripasso finale non va più di 3 giorni prima della sua finestra.
+  // Il ripasso per un appello intermedio che non trova posto si lascia perdere
+  // (è facoltativo); il resto finisce tra i non pianificati.
+  const indice = (id) => (assegnazioni[id] ? diffDays(da, assegnazioni[id]) : null);
   for (const s of st) {
-    for (const b of [...s.studio, ...s.ripasso, ...s.orale, ...s.pre]) {
+    const catena = blocchi
+      .filter((b) => b.materia === s.m.id && (b.fase === 'studio' || b.fase === 'ripasso'))
+      .sort((a, b) => a.ordine - b.ordine);
+    const rimasti = [...s.studio, ...s.ripasso, ...s.orale, ...s.pre].sort((a, b) => b.ordine - a.ordine);
+    for (const b of rimasti) {
       let fine = b.fase === 'orale' ? s.indiceOrale : s.indiceEsame;
+      let inizio = b.fase === 'orale' ? s.indiceEsame + 1 : 0;
       if (b.fase === 'preappello') fine = diffDays(da, b.appello);
-      const inizio = b.fase === 'orale' ? s.indiceEsame + 1 : 0;
+      if (b.fase === 'ripasso') inizio = Math.max(inizio, s.inizioRipasso - 3);
+      if (b.fase === 'studio' || b.fase === 'ripasso') {
+        for (const x of catena) {
+          const ix = indice(x.id);
+          if (ix === null) continue;
+          if (x.ordine < b.ordine) inizio = Math.max(inizio, ix);
+          if (x.ordine > b.ordine) fine = Math.min(fine, ix + 1);
+        }
+      }
       let posto = -1;
       for (let i = Math.min(fine, giorni.length) - 1; i >= inizio; i--) {
         const ok = !b.disponibileDal || b.disponibileDal <= giorni[i];
-        if (ok && capacita[i] >= MINIMO_UTILE && avanzo[i] + TOLLERANZA >= b.durata) { posto = i; break; }
+        const materiaOk = materieDelGiorno[i].has(s.m.id) || materieDelGiorno[i].size < maxMaterie;
+        if (ok && materiaOk && capacita[i] >= MINIMO_UTILE && avanzo[i] + TOLLERANZA >= b.durata) { posto = i; break; }
       }
       if (posto >= 0) {
         assegnazioni[b.id] = giorni[posto];
         avanzo[posto] -= b.durata;
-      } else {
+        materieDelGiorno[posto].add(s.m.id);
+      } else if (b.fase !== 'preappello') {
         nonPianificati.push(b.id);
       }
     }
