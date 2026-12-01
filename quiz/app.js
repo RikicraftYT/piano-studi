@@ -1,26 +1,24 @@
 // Quiz d'esame, integrato nel piano di studi.
-// Le banche di domande (quiz/materie/…) registrano materie e argomenti con
-// registerSubject/registerTopic (vedi quiz/lib.js). Colori e date d'esame
-// arrivano da piano.json, così sono gli stessi del piano.
+// Le banche di domande (quiz/materie/<banca>/…, elencate in quiz/banche.json)
+// registrano materie e argomenti con registerSubject/registerTopic (vedi
+// quiz/lib.js). Si caricano solo le banche che la sessione dichiara nel suo
+// campo "quiz"; colori e date d'esame arrivano dal file della sessione.
+import { caricaIndice, sessioneScelta, urlSessione, leggiTema, salvaTema, leggiSessioniLocali } from '../sessioni.js';
+
 (() => {
   'use strict';
 
   const LEVELS = { F: 'Facile', M: 'Media', D: 'Difficile' };
   const LET = ['A', 'B', 'C', 'D'];
   const SIZES = [10, 20, 30];
-  const CHIAVE_PIANO = 'piano-studi:v1';
   const TEMI = ['auto', 'light', 'dark'];
   const NOMI_TEMA = { auto: 'automatico', light: 'chiaro', dark: 'scuro' };
 
-  // Materia dei quiz → materia del piano (per colore e date d'esame), nell'ordine in cui mostrarle.
-  const MATERIE_PIANO = {
-    elettronica: 'eln',
-    elettrotecnica: 'elt',
-    sicurezza: 'leg',
-    legislazione: 'leg',
-    fisica2: 'fis2',
-    economia: 'eco',
-  };
+  // Banca dei quiz → materia del piano (per colore e date d'esame), nell'ordine in cui mostrarle.
+  // Viene dal campo "quiz" del file della sessione.
+  let MATERIE_PIANO = {};
+  let indice = null;
+  let sessione = null;
 
   const app = document.getElementById('quiz-app');
   const timerEl = document.getElementById('q-timer');
@@ -50,10 +48,7 @@
   const subjCount = (s) => SUBJECTS[s].topics.reduce((n, t) => n + qCount(t), 0);
 
   /* ---------- tema (condiviso con il piano) ---------- */
-  function temaSalvato() {
-    const t = (store(CHIAVE_PIANO) || {}).tema;
-    return TEMI.includes(t) ? t : 'auto';
-  }
+  const temaSalvato = leggiTema;
   function applicaTema(t) {
     root.dataset.theme = t;
     const scuro = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
@@ -71,9 +66,7 @@
   applicaTema(temaSalvato());
   document.getElementById('btn-tema').addEventListener('click', () => {
     const t = TEMI[(TEMI.indexOf(temaSalvato()) + 1) % TEMI.length];
-    const s = store(CHIAVE_PIANO) || {};
-    s.tema = t;
-    store(CHIAVE_PIANO, s);
+    salvaTema(t);
     applicaTema(t);
   });
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => applicaTema(temaSalvato()));
@@ -197,7 +190,7 @@
           }).join('')}
         </section>
 
-        ${history.length ? historyCard(history, true) : ''}
+        ${history.some((h) => SUBJECTS[h.subject]) ? historyCard(history.filter((h) => SUBJECTS[h.subject]), true) : ''}
         <p class="q-sync" id="q-sync">${testoSync()}</p>
       </div>`;
 
@@ -530,19 +523,18 @@
     return '';
   }
   async function avviaSync() {
-    const url = piano && piano.sincronizzazione && piano.sincronizzazione.neonUrl;
+    const url = indice && indice.sincronizzazione && indice.sincronizzazione.neonUrl;
     let ricordato = false;
     try { ricordato = localStorage.getItem('piano-studi:sync') === '1'; } catch (e) { /* niente */ }
     if (!url || !ricordato) return;
     try {
       const m = await import(new URL('sync.js', document.baseURI).href);
-      const pianoLocale = () => {
-        const p = store(CHIAVE_PIANO) || {};
-        return { fatti: p.fatti, ore: p.ore, saltati: p.saltati, modifiche: p.modifiche, snapshot: p.snapshot };
-      };
+      const vecchia = indice.sessioni.find((x) => x.chiaveVecchia);
       sync = m.creaSync({
         url,
-        carica: () => ({ ...pianoLocale(), quiz: m.leggiQuiz() }),
+        sessioneVecchia: vecchia ? vecchia.id : null,
+        // I progressi delle sessioni si inviano così come sono nel browser (per non perderli sul server).
+        carica: () => ({ sessioni: leggiSessioniLocali(indice), quiz: m.leggiQuiz() }),
         // Qui si aggiornano solo i quiz: i progressi del piano li unisce la pagina del piano.
         applica: (unito) => {
           m.scriviQuiz(unito.quiz);
@@ -558,11 +550,41 @@
     } catch (e) { /* senza sincronizzazione i risultati restano su questo browser */ }
   }
 
+  /** Carica in ordine gli script di una lista (le banche dipendono da _materia.js). */
+  function caricaScript(srcs) {
+    return Promise.all(srcs.map((src) => new Promise((ok) => {
+      const el = document.createElement('script');
+      el.src = src;
+      el.async = false; // eseguiti nell'ordine in cui sono aggiunti
+      el.onload = ok;
+      el.onerror = () => { console.error('Banca di domande non trovata: ' + src); ok(); };
+      document.body.append(el);
+    })));
+  }
+
   async function avvia() {
     try {
-      const r = await fetch('piano.json', { cache: 'no-cache' });
-      if (r.ok) piano = await r.json();
-    } catch (e) { /* senza piano: colori neutri, niente date */ }
+      indice = await caricaIndice();
+      sessione = sessioneScelta(indice);
+      const [rp, rb] = await Promise.all([fetch(sessione.file, { cache: 'no-cache' }), fetch('quiz/banche.json', { cache: 'no-cache' })]);
+      if (!rp.ok || !rb.ok) throw new Error('file mancanti');
+      piano = await rp.json();
+      const banche = await rb.json();
+      const elenco = (Array.isArray(piano.quiz) ? piano.quiz : []).filter((q) => q && Array.isArray(banche[q.banca]));
+      MATERIE_PIANO = Object.fromEntries(elenco.map((q) => [q.banca, q.materia]));
+      await caricaScript(elenco.flatMap((q) => [`quiz/materie/${q.banca}/_materia.js`, ...banche[q.banca].map((f) => `quiz/materie/${q.banca}/${f}.js`)]));
+      const piano_ = document.querySelector('.schede a[href="./"]');
+      if (piano_) piano_.href = urlSessione(indice, sessione.id);
+    } catch (e) {
+      app.innerHTML = '<p class="q-lead">Non riesco a caricare i quiz. Controlla la connessione e ricarica la pagina.</p>';
+      document.documentElement.classList.add('pronto');
+      return;
+    }
+    if (!Object.keys(SUBJECTS).length) {
+      app.innerHTML = `<section class="q-hero"><div class="q-eyebrow">${esc(sessione.titolo || '')}</div><h1>Nessun quiz per questa sessione</h1><p class="q-lead">Le materie di questa sessione non hanno ancora banche di domande.</p></section>`;
+      document.documentElement.classList.add('pronto');
+      return;
+    }
     const start = location.hash.slice(1);
     if (SUBJECTS[start]) { current = start; renderSubject(); } else renderSubjects();
     document.documentElement.classList.add('pronto');

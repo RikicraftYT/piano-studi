@@ -19,7 +19,7 @@
   <script>
     // Applica il tema salvato prima del primo disegno, per evitare lampi.
     try {
-      var t = JSON.parse(localStorage.getItem('piano-studi:v1') || '{}').tema;
+      var t = localStorage.getItem('piano-studi:tema') || JSON.parse(localStorage.getItem('piano-studi:v1') || '{}').tema;
       if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
     } catch (e) {}
   </script>

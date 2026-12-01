@@ -3,14 +3,19 @@ import {
   addDays, diffDays, weekday, lunediDi, oggiISO, parseISO, hashStringa,
 } from './scheduler.js';
 import { creaSync, unisciStati, normalizza, leggiQuiz, scriviQuiz } from './sync.js';
+import {
+  caricaIndice, sessioneScelta, urlSessione, chiaveSessione, migraChiavi,
+  leggiSessioniLocali, scriviSessioneLocale, leggiTema, salvaTema,
+} from './sessioni.js';
 
 /* =========================================================================
    Costanti e utilità
    ========================================================================= */
 
-const CHIAVE_VERA = 'piano-studi:v1';
 // Con ?oggi= (data simulata) si usa una copia a parte, così il piano vero non viene toccato.
-const CHIAVE = /[?&]oggi=/.test(location.search) ? `${CHIAVE_VERA}:prova` : CHIAVE_VERA;
+const PROVA = /[?&]oggi=/.test(location.search);
+// Chiave del browser con i progressi della sessione aperta (vedi sessioni.js): nota dopo aver letto l'indice.
+let CHIAVE = '';
 const VERSIONE_EXPORT = 1;
 const MAX_IMPORTAZIONE = 2 * 1024 * 1024; // byte
 // Si incrementa quando cambia il modo di calcolare il piano: forza un ricalcolo su tutti i dispositivi.
@@ -21,14 +26,6 @@ const GIORNI_INIZIALI = ['L', 'M', 'M', 'G', 'V', 'S', 'D'];
 const GIORNI_BREVI = ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'];
 const TEMI = ['auto', 'light', 'dark'];
 
-/** Banche di domande dei quiz (quiz.html) per ogni materia del piano. */
-const QUIZ_PER_MATERIA = {
-  eln: [['elettronica', '']],
-  elt: [['elettrotecnica', '']],
-  leg: [['sicurezza', 'Sicurezza'], ['legislazione', 'Legislazione']],
-  fis2: [['fisica2', '']],
-  eco: [['economia', '']],
-};
 const NOMI_TEMA = { auto: 'automatico', light: 'chiaro', dark: 'scuro' };
 
 const svg = (corpo) =>
@@ -115,13 +112,17 @@ const app = {
   inizio: '',
   fine: '',
   storageOk: true,
+  indice: null,     // sessioni/indice.json
+  sessione: null,   // { id, titolo, file, archivio }
+  archivio: false,  // sessione passata: sola lettura
 };
 
 function statoVuoto() {
-  return { fatti: {}, ore: {}, saltati: [], modifiche: {}, snapshot: null, tema: 'auto', account: null };
+  return { fatti: {}, ore: {}, saltati: [], modifiche: {}, snapshot: null, tema: leggiTema(), account: null };
 }
 
 function caricaLocale() {
+  if (!CHIAVE) return statoVuoto();
   try {
     const raw = localStorage.getItem(CHIAVE);
     if (raw) {
@@ -131,7 +132,7 @@ function caricaLocale() {
       const n = normalizza(dati);
       return {
         ...statoVuoto(),
-        tema: TEMI.includes(dati.tema) ? dati.tema : 'auto',
+        tema: leggiTema(),
         account: typeof dati.account === 'string' ? dati.account : null,
         fatti: n.fatti,
         ore: n.ore,
@@ -147,6 +148,7 @@ function caricaLocale() {
 }
 
 function salvaLocale({ daSync = false } = {}) {
+  if (!CHIAVE) return;
   if (!daSync) app.sync?.programma();
   try {
     localStorage.setItem(CHIAVE, JSON.stringify(app.locale));
@@ -397,7 +399,7 @@ function htmlQuota(q) {
   const nota = futuro ? 'Si spunta il giorno stesso' : passato ? 'Fatto' : q.descrizione;
   return `
     <li class="sessione quota${ok ? ' sessione--fatta' : ''}${futuro ? ' quota--futura' : ''}" style="--c:${esc(m.colore)}">
-      <input class="sessione__input" type="checkbox" id="${idInput}" data-ore="${esc(q.chiave)}" data-minuti="${q.durata}"${ok ? ' checked' : ''}${futuro ? ' disabled' : ''}>
+      <input class="sessione__input" type="checkbox" id="${idInput}" data-ore="${esc(q.chiave)}" data-minuti="${q.durata}"${ok ? ' checked' : ''}${futuro || app.archivio ? ' disabled' : ''}>
       <label class="sessione__etichetta" for="${idInput}">
         <span class="spunta" aria-hidden="true">${ICONE.spunta}</span>
         <span class="sessione__testo">
@@ -458,6 +460,7 @@ function htmlChipGiorno(info) {
 
 function htmlAzioniGiorno(info) {
   const azioni = [];
+  if (app.archivio) return '';
   if (info.tipo === 'saltato' && info.data >= app.oggi) {
     azioni.push(`<button class="btn btn--secondario" type="button" data-azione="ripristina" data-giorno="${esc(info.data)}">${ICONE.ripristina}<span>Rendi di nuovo disponibile</span></button>`);
   } else if (info.data >= app.oggi && info.sessioni.some((x) => !fattaQ(x))) {
@@ -498,7 +501,7 @@ function htmlDettaglioGiorno(data) {
    ========================================================================= */
 
 function renderTestata() {
-  $('#titolo-piano').textContent = app.piano?.meta?.titolo ?? 'Piano di studi';
+  $('#titolo-piano').textContent = `${app.piano?.meta?.titolo ?? app.sessione?.titolo ?? 'Piano di studi'}${app.archivio ? ' · archivio' : ''}`;
   $('#data-oggi').textContent = dataLunga(app.oggi);
   const tema = app.locale.tema;
   const btn = $('#btn-tema');
@@ -514,6 +517,10 @@ function renderAvvisi() {
 
   if (app.oggiForzato) {
     avvisi.push(`<div class="avviso">${ICONE.info}<p>Stai vedendo la pagina come se oggi fosse <strong>${esc(dataLunga(app.oggi))}</strong>. Le spunte di questa modalità vengono comunque salvate.</p></div>`);
+  }
+  if (app.archivio) {
+    const attiva = app.indice.sessioni.find((x) => x.id === app.indice.attiva);
+    avvisi.push(`<div class="avviso avviso--archivio">${ICONE.info}<p><strong>Archivio: sola lettura.</strong> Stai consultando una sessione passata, così com'era. <a href="${esc(urlSessione(app.indice, app.indice.attiva))}">Torna a ${esc(attiva?.titolo ?? 'la sessione attiva')}</a></p></div>`);
   }
   if (meta.esempio) {
     avvisi.push(`<div class="avviso avviso--esempio">${ICONE.info}<p><strong>Dati di esempio.</strong> ${esc(meta.notaEsempio ?? 'Il piano verrà sostituito con quello reale.')}</p></div>`);
@@ -747,7 +754,7 @@ function renderAvanzamento() {
         const inArrivo = x.a.disponibileDal && x.a.disponibileDal > app.oggi;
         return `
           <li>
-            <button class="arg arg--${stato}" type="button" data-azione="argomento" data-materia="${esc(m.id)}" data-argomento="${esc(x.a.id)}" aria-pressed="${x.fatto}">
+            <button class="arg arg--${stato}" type="button" data-azione="argomento" data-materia="${esc(m.id)}" data-argomento="${esc(x.a.id)}" aria-pressed="${x.fatto}"${app.archivio ? ' disabled' : ''}>
               <span class="arg__stato" aria-hidden="true">${x.fatto ? ICONE.spunta : ''}</span>
               <span class="arg__titolo">${esc(x.a.titolo)}${inArrivo ? ` <span class="arg__arrivo">disponibile dal ${esc(dataCorta(x.a.disponibileDal))}</span>` : ''}</span>
               <span class="arg__meta">${esc(meta)}</span>
@@ -769,7 +776,7 @@ function renderAvanzamento() {
           </span>
           ${parti}
         </summary>
-        ${(QUIZ_PER_MATERIA[m.id] ?? []).map(([chiave, etichetta]) => `<a class="mat__quiz" href="quiz.html#${chiave}">Fai un quiz${etichetta ? ` di ${esc(etichetta)}` : ''} →</a>`).join('')}
+        ${quizDellaMateria(m.id).map((q) => `<a class="mat__quiz" href="${esc(urlSessione(app.indice, app.sessione.id, 'quiz.html'))}#${esc(q.banca)}">Fai un quiz${q.etichetta ? ` di ${esc(q.etichetta)}` : ''} →</a>`).join('')}
         <p class="mat__aiuto">Tocca un argomento quando l'hai finito (o per toglierlo). Serve solo a te per tenere traccia: le ore del piano non cambiano.</p>
         <ul class="argomenti">${lista}</ul>
       </details>`;
@@ -1046,7 +1053,7 @@ function htmlSync() {
     return `
     <section class="imp">
       <h3>Sincronizzazione</h3>
-      <p class="imp__testo">Non ancora configurata: manca l'indirizzo del database Neon in <code>piano.json</code>.</p>
+      <p class="imp__testo">Non ancora configurata: manca l'indirizzo del database Neon in <code>sessioni/indice.json</code>.</p>
     </section>`;
   }
   const i = sync.info();
@@ -1099,6 +1106,8 @@ function renderImpostazioni() {
       </div>
     </section>
 
+    ${htmlSessioni()}
+
     ${htmlSync()}
 
     <section class="imp">
@@ -1119,7 +1128,7 @@ function renderImpostazioni() {
       <div class="azioni"><button class="btn btn--primario" type="button" data-azione="importa-codice">Importa codice</button></div>
     </section>
 
-    <section class="imp">
+    ${app.archivio ? '' : `<section class="imp">
       <h3>Piano</h3>
       <p class="imp__testo">Se sei rimasto indietro, ridistribuisci il lavoro che manca a partire da oggi. Le sessioni già fatte non si spostano.</p>
       <div class="azioni"><button class="btn btn--secondario" type="button" data-azione="ricalcola">${ICONE.ricalcola}<span>Ricalcola da oggi</span></button></div>
@@ -1132,9 +1141,32 @@ function renderImpostazioni() {
 
     <section class="imp imp--pericolo">
       <h3>Dati</h3>
-      <p class="imp__testo">Cancella tutte le spunte e i giorni saltati salvati in questo browser.</p>
+      <p class="imp__testo">Cancella tutte le spunte e i giorni saltati di questa sessione salvati in questo browser.</p>
       <div class="azioni"><button class="btn btn--pericolo" type="button" data-azione="azzera">Azzera progressi</button></div>
+    </section>`}`;
+}
+
+/** Elenco delle sessioni (dall'indice): l'attiva e quelle in archivio. */
+function htmlSessioni() {
+  const lista = app.indice?.sessioni ?? [];
+  if (lista.length < 2) return '';
+  return `
+    <section class="imp" id="imp-sessioni">
+      <h3>Sessione</h3>
+      <ul class="sessioni-lista">
+        ${[...lista].reverse().map((x) => {
+    const corrente = x.id === app.sessione.id;
+    const stato = x.id === app.indice.attiva ? 'in corso' : 'archivio';
+    return `<li><a class="sessioni-lista__voce" href="${esc(urlSessione(app.indice, x.id))}"${corrente ? ' aria-current="page"' : ''}><span>${esc(x.titolo ?? x.id)}</span><span class="sessioni-lista__stato">${corrente ? 'aperta · ' : ''}${stato}</span></a></li>`;
+  }).join('')}
+      </ul>
     </section>`;
+}
+
+/** Banche di quiz collegate a una materia della sessione (campo `quiz` del file sessione). */
+function quizDellaMateria(id) {
+  return (Array.isArray(app.piano?.quiz) ? app.piano.quiz : [])
+    .filter((q) => q && q.materia === id && typeof q.banca === 'string');
 }
 
 /* =========================================================================
@@ -1145,6 +1177,7 @@ function datiExport() {
   return {
     app: 'piano-studi',
     versione: VERSIONE_EXPORT,
+    sessione: app.sessione?.id ?? null,
     esportatoIl: new Date().toISOString(),
     fatti: app.locale.fatti,
     ore: app.locale.ore ?? {},
@@ -1205,13 +1238,14 @@ function daBase64url(s) {
 }
 
 function nomeFileExport() {
-  return `piano-studi-progressi-${app.oggi}.json`;
+  return `piano-studi-progressi-${app.sessione?.id ? `${app.sessione.id}-` : ''}${app.oggi}.json`;
 }
 
 function importa(testo) {
   let dati;
   try { dati = JSON.parse(testo.replace(/^\uFEFF/, '').trim()); } catch { throw new Error('Il contenuto non è valido.'); }
   if (dati?.app !== 'piano-studi' || typeof dati.fatti !== 'object') throw new Error('Questo non sembra un file di progressi del piano.');
+  if (dati.sessione && dati.sessione !== app.sessione.id) throw new Error('Questi progressi sono di un\'altra sessione: aprila dalle Impostazioni e importali lì.');
 
   const prima = copiaStato();
   const primaFatti = Object.values(app.locale.fatti).filter(Boolean).length;
@@ -1256,7 +1290,9 @@ function applicaUnito(unito, { daSync = false } = {}) {
     && saltatiSnap.length === app.locale.saltati.length
     && saltatiSnap.every((d) => app.locale.saltati.includes(d));
   aggiornaDisponibilita();
-  if (!snap || snap.hash !== app.hash || !stessiSaltati) {
+  if (app.archivio && snap) {
+    indicizza(); // archivio: si mostra il calendario così com'è
+  } else if (!snap || snap.hash !== app.hash || !stessiSaltati) {
     ricalcola(maxISO(app.inizio, app.oggi));
   } else {
     indicizza();
@@ -1354,7 +1390,7 @@ function toggleArgomento(materiaId, argomentoId) {
 
 function cambiaTema(tema) {
   app.locale.tema = TEMI.includes(tema) ? tema : 'auto';
-  salvaLocale();
+  salvaTema(app.locale.tema);
   applicaTema();
   renderTestata();
   if ($('#dialogo-impostazioni').open) {
@@ -1369,8 +1405,14 @@ function applicaTema() {
   for (const meta of $$('meta[name="theme-color"]')) meta.setAttribute('content', scuro ? '#0e1420' : '#f4f0e8');
 }
 
+const AZIONI_DI_MODIFICA = new Set(['salta', 'ripristina', 'ricalcola', 'argomento', 'importa-file', 'importa-codice', 'azzera']);
+
 async function gestisciAzione(el, evento) {
   const azione = el.dataset.azione;
+  if (app.archivio && AZIONI_DI_MODIFICA.has(azione)) {
+    toast('Questa sessione è in archivio: si può solo consultare.');
+    return;
+  }
   switch (azione) {
     case 'salta': saltaGiorno(el.dataset.giorno); break;
     case 'ripristina': ripristinaGiorno(el.dataset.giorno); break;
@@ -1501,7 +1543,9 @@ function nascondiToast() {
 function collegaEventi() {
   document.addEventListener('change', (e) => {
     const t = e.target;
-    if (t.matches('input[data-ore]')) {
+    if (t.matches('input[data-ore]') && app.archivio) {
+      t.checked = !t.checked;
+    } else if (t.matches('input[data-ore]')) {
       // Spuntare una materia registra le ore fatte; non segna argomenti
       // (quelli si segnano in Avanzamento) e non sposta il piano.
       const chiave = t.dataset.ore;
@@ -1633,7 +1677,7 @@ function collegaEventi() {
 
   // Se la pagina resta aperta oltre la mezzanotte, si aggiorna da sola.
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible' || app.oggiForzato) return;
+    if (document.visibilityState !== 'visible' || app.oggiForzato || app.archivio) return;
     const nuovo = oggiISO();
     if (nuovo !== app.oggi) {
       const settCorrente = app.settimana === lunediDi(app.oggi);
@@ -1663,22 +1707,36 @@ function mostraErrore(msg) {
 }
 
 function avviaSync() {
-  const url = app.piano.sincronizzazione?.neonUrl;
+  const url = app.indice?.sincronizzazione?.neonUrl ?? app.piano.sincronizzazione?.neonUrl;
   if (!url) return;
   // In modalità data simulata niente sincronizzazione (salvo prove esplicite),
   // per non mandare al server progressi di prova.
   if (app.oggiForzato && !new URLSearchParams(location.search).has('prova-sync')) return;
   app.sync = creaSync({
     url,
+    sessioneVecchia: app.indice.sessioni.find((s) => s.chiaveVecchia)?.id ?? null,
+    // Tutte le sessioni viaggiano nella stessa riga: quella aperta dalla memoria, le altre dal browser.
     carica: () => ({
-      fatti: app.locale.fatti,
-      ore: app.locale.ore ?? {},
-      saltati: app.locale.saltati,
-      modifiche: app.locale.modifiche ?? {},
-      snapshot: app.locale.snapshot,
+      sessioni: {
+        ...leggiSessioniLocali(app.indice, app.sessione.id, PROVA),
+        [app.sessione.id]: {
+          fatti: app.locale.fatti,
+          ore: app.locale.ore ?? {},
+          saltati: app.locale.saltati,
+          modifiche: app.locale.modifiche ?? {},
+          snapshot: app.locale.snapshot,
+        },
+      },
       quiz: leggiQuiz(),
     }),
-    applica: (unito) => { scriviQuiz(unito.quiz); applicaUnito(unito, { daSync: true }); },
+    applica: (unito) => {
+      scriviQuiz(unito.quiz);
+      for (const [id, stato] of Object.entries(unito.sessioni)) {
+        if (id !== app.sessione.id && app.indice.sessioni.some((x) => x.id === id)) scriviSessioneLocale(id, stato, PROVA);
+      }
+      const mia = unito.sessioni[app.sessione.id];
+      if (mia) applicaUnito(mia, { daSync: true });
+    },
     collegaAccount: (utente) => {
       const id = utente?.id ?? utente?.email ?? null;
       const prima = app.locale.account;
@@ -1719,7 +1777,7 @@ function avviaSync() {
 
 async function avvia() {
   leggiOggiForzato();
-  app.locale = caricaLocale();
+  app.locale = statoVuoto();
   applicaTema();
 
   // Icone statiche
@@ -1731,13 +1789,20 @@ async function avvia() {
 
   let piano;
   try {
-    const r = await fetch('piano.json', { cache: 'no-cache' });
+    app.indice = await caricaIndice();
+    app.sessione = sessioneScelta(app.indice);
+    app.archivio = app.sessione.archivio;
+    migraChiavi(app.indice);
+    CHIAVE = chiaveSessione(app.sessione.id, PROVA);
+    app.locale = caricaLocale();
+    applicaTema();
+    const r = await fetch(app.sessione.file, { cache: 'no-cache' });
     if (!r.ok) throw new Error(String(r.status));
     piano = await r.json();
   } catch (e) {
     const locale = location.protocol === 'file:';
     mostraErrore(locale
-      ? 'Non riesco a leggere <code>piano.json</code> aprendo il file direttamente: apri la pagina dal sito pubblicato.'
+      ? 'Non riesco a leggere i file del piano aprendo la pagina direttamente: apri la pagina dal sito pubblicato.'
       : 'Non riesco a caricare il piano. Controlla la connessione e ricarica la pagina.');
     $('#pagina').removeAttribute('aria-busy');
     return;
@@ -1753,7 +1818,9 @@ async function avvia() {
   let aggiornato = false;
   const daAtteso = maxISO(app.inizio, app.oggi);
   const daSnap = app.locale.snapshot?.da;
-  if (!app.locale.snapshot || (daSnap && daSnap !== daAtteso && app.locale.snapshot.hash === app.hash)) {
+  if (app.archivio && app.locale.snapshot) {
+    indicizza(); // in archivio il calendario resta com'era
+  } else if (!app.locale.snapshot || (daSnap && daSnap !== daAtteso && app.locale.snapshot.hash === app.hash)) {
     // Nessun piano, un piano di un giorno precedente (ogni mattina il lavoro che
     // resta si ridistribuisce da oggi) o calcolato "dal futuro" (data simulata).
     ricalcola(daAtteso);

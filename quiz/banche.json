@@ -1,0 +1,8 @@
+{
+  "elettronica": ["segnali", "diodo", "alimentatori", "bjt", "mos", "retroazione", "opamp", "conversione", "digitali"],
+  "elettrotecnica": ["basi", "resistivi", "dinamici", "fasori", "potenze", "trifase", "trasformatore"],
+  "sicurezza": ["enti", "safety", "inchieste", "strutture", "strutturale", "sms", "attiva", "traffico", "segnaletica"],
+  "legislazione": ["aeronavigabilita", "icao", "europa", "certificazione", "fattoriumani", "errore", "prestazioni", "cognitivi", "hfacs"],
+  "fisica2": ["elettrostatica", "corrente", "magnetostatica", "materia", "induzione", "onde", "ottica"],
+  "economia": ["corso", "bilancio", "immobilizzazioni", "contabilita", "riclassificazione", "kpi"]
+}

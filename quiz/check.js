@@ -1,4 +1,5 @@
 // Controllo della banca domande (serve Node e il pacchetto katex).
+// Controlla anche che quiz/banche.json corrisponda ai file presenti.
 // Uso: node check.js                      (tutte le materie)
 //      node check.js elettrotecnica       (una materia)
 //      node check.js elettrotecnica/basi  (un argomento)
@@ -21,6 +22,16 @@ function checkMath(s, where) {
   if (/[²³¹⁰⁻₀₁₂₃·×−]/.test(noDisp.split("$").filter((_, i) => i % 2 === 0).join(""))) err(where + ": simboli Unicode fuori da LaTeX → " + s.slice(0, 70));
   if (/(NaN|Infinity|undefined)/.test(s)) err(where + ": valore non valido → " + s.slice(0, 70));
 }
+// quiz/banche.json deve elencare esattamente le cartelle e i file presenti (la pagina carica solo quelli).
+let banche = {};
+try { banche = JSON.parse(fs.readFileSync(path.join(dir, "banche.json"), "utf8")); } catch (e) { err("banche.json: " + e.message); }
+for (const d of fs.readdirSync(path.join(dir, "materie"))) {
+  const suDisco = fs.readdirSync(path.join(dir, "materie", d)).filter((f) => f.endsWith(".js") && f !== "_materia.js").map((f) => f.slice(0, -3)).sort();
+  const elencati = Array.isArray(banche[d]) ? [...banche[d]].sort() : null;
+  if (!elencati) err(`banche.json: manca la banca "${d}"`);
+  else if (JSON.stringify(elencati) !== JSON.stringify(suDisco)) err(`banche.json: "${d}" elenca [${elencati}] ma su disco ci sono [${suDisco}]`);
+}
+for (const b of Object.keys(banche)) if (!fs.existsSync(path.join(dir, "materie", b, "_materia.js"))) err(`banche.json: la banca "${b}" non ha la cartella o il file _materia.js`);
 const subjDirs = fs.readdirSync(path.join(dir, "materie")).filter((d) => !onlySubj || d === onlySubj);
 for (const sd of subjDirs) {
   const base = path.join(dir, "materie", sd);

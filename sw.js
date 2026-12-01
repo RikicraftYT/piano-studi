@@ -1,6 +1,6 @@
 // Service worker: rete prima, cache come riserva.
 // Così la pagina mostra sempre il piano più aggiornato, ma funziona anche offline.
-const CACHE = 'piano-studi-v19';
+const CACHE = 'piano-studi-v20';
 const FILE = [
   './',
   'index.html',
@@ -15,7 +15,9 @@ const FILE = [
   'vendor/katex/katex.min.css',
   'vendor/katex/katex.min.js',
   'vendor/katex/auto-render.min.js',
-  'piano.json',
+  'sessioni.js',
+  'sessioni/indice.json',
+  'quiz/banche.json',
   'manifest.webmanifest',
   'icons/icon.svg',
   'icons/icon-192.png',

@@ -1,0 +1,14 @@
+{
+  "attiva": "2026-inverno",
+  "sincronizzazione": {
+    "neonUrl": "https://ep-blue-dust-bhyumo0e.apirest.c-10.eu-central-1.aws.neon.tech/neondb/rest/v1"
+  },
+  "sessioni": [
+    {
+      "id": "2026-inverno",
+      "titolo": "Sessione invernale 2026/27",
+      "file": "sessioni/2026-inverno/piano.json",
+      "chiaveVecchia": "piano-studi:v1"
+    }
+  ]
+}

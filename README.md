@@ -6,18 +6,11 @@ Una pagina web personale per organizzare la sessione d'esami universitaria: tien
 
 Pensata per essere usata soprattutto dal telefono, ma comoda anche da computer. Si può aggiungere alla schermata Home come un'app e funziona anche offline.
 
-## Materie della sessione
+## Sessioni
 
-| Materia | Colore |
-|---|---|
-| Analisi 2 | blu |
-| Fisica 2 | viola |
-| Elettronica | ambra |
-| Elettrotecnica | verde acqua |
-| Economia e Organizzazione d'Impresa | corallo |
-| Sicurezza, Legislazione aeronautica e Fattori umani | rosa |
+Il sito è pensato per essere riusato a ogni sessione d'esami. Le materie, le date, le ore, gli argomenti, i colori, i consigli di metodo e i quiz di una sessione stanno in un unico file di dati. Quando arriva una sessione nuova si aggiunge il suo file e si cambia quale è attiva: l'interfaccia resta la stessa.
 
-Ogni materia ha un colore fisso, usato ovunque nella pagina.
+Le sessioni passate restano consultabili in archivio, in sola lettura, con i progressi com'erano.
 
 ## Cosa fa
 
@@ -28,12 +21,12 @@ Ogni materia ha un colore fisso, usato ovunque nella pagina.
 - **Calendario completo** — tutti i giorni fino all'ultimo esame, con giorni di studio, di ripasso, liberi e non disponibili.
 - **Piano che si adatta** — ogni mattina il lavoro che resta viene ridistribuito sui giorni successivi rispettando le date degli esami, le ore disponibili e i giorni in cui non si può studiare. Si possono anche saltare giorni in anticipo, e ogni modifica si può annullare.
 - **Più dispositivi** — accedendo con un account, ore, avanzamento, giorni saltati e risultati dei quiz restano allineati tra telefono e computer (database Neon). In alternativa i progressi si possono esportare e importare con un file o un codice.
-- **Quiz** — migliaia di domande a risposta multipla per tutte le materie, divise per argomento e difficoltà, con formule, esercizi numerici che cambiano a ogni quiz e spiegazioni dopo la consegna.
+- **Quiz** — migliaia di domande a risposta multipla per le materie della sessione, divise per argomento e difficoltà, con formule, esercizi numerici che cambiano a ogni quiz e spiegazioni dopo la consegna.
 - **Come studiare** — le fasi della sessione e un metodo per ogni materia, ricavato dal materiale del corso.
 - **Tema chiaro e scuro**, automatico o a scelta.
 
 ## Come è fatto
 
-Un sito statico in HTML, CSS e JavaScript, senza framework. Le formule dei quiz sono composte con KaTeX. Il piano (materie, esami, argomenti, ore disponibili) sta in un unico file di dati separato dalla logica; le sessioni giorno per giorno vengono calcolate a partire da quei dati.
+Un sito statico in HTML, CSS e JavaScript, senza framework. Le formule dei quiz sono composte con KaTeX. Ogni sessione d'esami (materie, esami, argomenti, ore disponibili, quiz) sta in un file di dati separato dalla logica, e un indice dice quale sessione è attiva. Le sessioni di studio giorno per giorno vengono calcolate a partire da quei dati.
 
 Senza account i progressi restano solo nel browser. Con l'account vengono salvati su un database Neon, protetto in modo che ogni utente veda solo i propri dati.

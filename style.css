@@ -1850,3 +1850,16 @@ body {
   text-decoration: none;
 }
 .mat__quiz:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------- Sessioni (elenco nelle impostazioni, archivio) ---------- */
+.avviso--archivio { border-color: var(--ottone); }
+.avviso--archivio a { color: inherit; font-weight: 600; }
+.sessioni-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.sessioni-lista__voce {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  min-height: 44px; padding: 8px 12px; border: 1px solid var(--bordo); border-radius: 10px;
+  color: var(--testo); text-decoration: none; background: var(--superficie);
+}
+.sessioni-lista__voce[aria-current="page"] { border-color: var(--ottone); }
+.sessioni-lista__stato { font-family: var(--mono); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--testo-3); white-space: nowrap; }
+.arg:disabled { cursor: default; }

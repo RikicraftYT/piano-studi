@@ -254,6 +254,65 @@ export function impronta(s) {
    Collegamento a Neon
    ========================================================================= */
 
+/* =========================================================================
+   Più sessioni nella stessa riga (formato 2)
+   =========================================================================
+   { versione: 2, sessioni: { "<id>": { fatti, ore, saltati, modifiche, snapshot } }, quiz: {…} }
+   I campi in cima del formato 1 (una sola sessione) appartengono alla
+   sessione che eredita la vecchia chiave: si leggono come suoi e, finché
+   esiste, si continuano a scrivere anche lì, così un dispositivo con la
+   versione precedente ancora in memoria non perde nulla. */
+
+const RE_SESSIONE = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const MAX_SESSIONI = 30;
+const CAMPI_STATO = ['fatti', 'ore', 'saltati', 'modifiche', 'snapshot'];
+
+const soloStato = (n) => ({ fatti: n.fatti, ore: n.ore, saltati: n.saltati, modifiche: n.modifiche, snapshot: n.snapshot });
+const haCampiVecchi = (x) => oggetto(x) && CAMPI_STATO.some((k) => x[k] !== undefined && x[k] !== null);
+
+/** Valida dati in uno qualsiasi dei due formati e li porta al formato 2. */
+export function normalizzaDati(x, vecchia = null) {
+  const sessioni = Object.create(null);
+  if (oggetto(x?.sessioni)) {
+    for (const [id, st] of Object.entries(x.sessioni).slice(0, MAX_SESSIONI)) {
+      if (RE_SESSIONE.test(id) && !['__proto__', 'constructor', 'prototype'].includes(id) && oggetto(st)) sessioni[id] = soloStato(normalizza(st));
+    }
+  }
+  if (vecchia && haCampiVecchi(x)) {
+    const daVecchi = soloStato(normalizza(x));
+    sessioni[vecchia] = sessioni[vecchia] ? soloStato(unisciStati(sessioni[vecchia], daVecchi)) : daVecchi;
+  }
+  return { sessioni: { ...sessioni }, quiz: quizValido(x?.quiz, Date.now()) };
+}
+
+/** Unisce due insiemi di dati sessione per sessione (stessa regola di `unisciStati`) e i risultati dei quiz. */
+export function unisciDati(a, b, vecchia = null) {
+  const A = normalizzaDati(a, vecchia);
+  const B = normalizzaDati(b, vecchia);
+  const sessioni = {};
+  for (const id of new Set([...Object.keys(A.sessioni), ...Object.keys(B.sessioni)])) {
+    sessioni[id] = soloStato(unisciStati(A.sessioni[id] ?? {}, B.sessioni[id] ?? {}));
+  }
+  return { sessioni, quiz: unisciQuiz(A.quiz, B.quiz) };
+}
+
+export function improntaDati(d, vecchia = null) {
+  const n = normalizzaDati(d, vecchia);
+  const ids = Object.keys(n.sessioni).sort();
+  return JSON.stringify({
+    s: ids.map((id) => [id, impronta(n.sessioni[id])]),
+    q: n.quiz.storico.map((t) => `${t.date}|${t.subject}`),
+    v: Object.entries(n.quiz.viste).sort(([x], [y]) => (x < y ? -1 : 1)),
+  });
+}
+
+/** Cosa si scrive nella riga: formato 2 più, per la sessione ereditata, la copia nei campi del formato 1. */
+export function datiDaScrivere(unito, vecchia = null) {
+  const dati = { versione: 2, sessioni: unito.sessioni, quiz: unito.quiz };
+  if (vecchia && unito.sessioni[vecchia]) Object.assign(dati, unito.sessioni[vecchia]);
+  return dati;
+}
+
 const TABELLA = 'progressi';
 // Ricorda che su questo browser c'è stato un accesso: solo allora l'SDK di
 // Neon (circa 640 KB) si carica all'apertura. Altrimenti si carica al login.
@@ -270,11 +329,13 @@ function sessioneScaduta(e) {
 /**
  * Crea il gestore della sincronizzazione.
  * - `url`: indirizzo del database Neon (https://ep-….neon.tech/neondb), pubblico, senza password.
- * - `carica`: funzione che restituisce lo stato locale da sincronizzare.
- * - `applica`: funzione che riceve lo stato unito e lo salva/mostra.
+ * - `carica`: funzione che restituisce i dati locali da sincronizzare (formato 2:
+ *   { sessioni: { <id>: stato }, quiz }).
+ * - `applica`: funzione che riceve i dati uniti (formato 2) e li salva/mostra.
+ * - `sessioneVecchia`: id della sessione a cui appartengono i dati del formato 1.
  * - `avvisa`: funzione chiamata a ogni cambio di stato della sincronizzazione.
  */
-export function creaSync({ url: indirizzo, carica, applica, avvisa = () => {}, collegaAccount = () => {} }) {
+export function creaSync({ url: indirizzo, carica, applica, avvisa = () => {}, collegaAccount = () => {}, sessioneVecchia = null }) {
   const url = indirizzoDatabase(indirizzo);
   let client = null;
   let utente = null;
@@ -359,10 +420,11 @@ export function creaSync({ url: indirizzo, carica, applica, avvisa = () => {}, c
         if (error) throw error;
         const locale = carica();
         const remoto = riga?.dati ?? null;
-        const unito = remoto ? unisciStati(locale, remoto) : unisciStati(locale, {});
-        if (impronta(unito) !== impronta(locale)) applica(unito);
-        if (!remoto || impronta(unito) !== impronta(remoto)) {
-          const dati = { versione: 1, ...unito };
+        const v = sessioneVecchia;
+        const unito = unisciDati(locale, remoto ?? {}, v);
+        if (improntaDati(unito, v) !== improntaDati(locale, v)) applica(unito);
+        if (!remoto || remoto.versione !== 2 || improntaDati(unito, v) !== improntaDati(remoto, v)) {
+          const dati = datiDaScrivere(unito, v);
           const r = riga
             ? await c.from(TABELLA).update({ dati, aggiornato: new Date().toISOString() }).eq('user_id', riga.user_id)
             : await c.from(TABELLA).insert({ dati });

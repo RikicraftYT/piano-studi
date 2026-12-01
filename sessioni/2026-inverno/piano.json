@@ -1,6 +1,6 @@
 {
   "meta": {
-    "titolo": "Sessione invernale",
+    "titolo": "Sessione invernale 2026/27",
     "esempio": false
   },
   "impostazioni": {
@@ -896,7 +896,12 @@
       "Se riesci a procurarti i temi d'esame degli anni scorsi, sono la simulazione migliore: usali nei giorni di ripasso, a tempo."
     ]
   },
-  "sincronizzazione": {
-    "neonUrl": "https://ep-blue-dust-bhyumo0e.apirest.c-10.eu-central-1.aws.neon.tech/neondb/rest/v1"
-  }
+  "quiz": [
+    { "banca": "elettronica", "materia": "eln" },
+    { "banca": "elettrotecnica", "materia": "elt" },
+    { "banca": "sicurezza", "materia": "leg", "etichetta": "Sicurezza" },
+    { "banca": "legislazione", "materia": "leg", "etichetta": "Legislazione" },
+    { "banca": "fisica2", "materia": "fis2" },
+    { "banca": "economia", "materia": "eco" }
+  ]
 }
