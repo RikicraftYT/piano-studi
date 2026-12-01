@@ -192,12 +192,13 @@ html:not(.pronto) .pagina > .sezione { opacity: 0; }
 
   .pagina {
     grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
-    grid-template-rows: auto auto auto 1fr auto auto;
+    grid-template-rows: auto auto auto 1fr auto auto auto;
     grid-template-areas:
       "avvisi avvisi"
       "esami esami"
       "oggi avanzamento"
       "settimana avanzamento"
+      "metodo metodo"
       "calendario calendario"
       "piede piede";
     gap: 40px 44px;
@@ -208,6 +209,7 @@ html:not(.pronto) .pagina > .sezione { opacity: 0; }
   .area-oggi { grid-area: oggi; }
   .area-settimana { grid-area: settimana; }
   .area-avanzamento { grid-area: avanzamento; }
+  .area-metodo { grid-area: metodo; }
   .area-calendario { grid-area: calendario; }
   .piede { grid-area: piede; }
 }
@@ -1099,6 +1101,135 @@ html:not(.pronto) .pagina > .sezione { opacity: 0; }
   .arg__titolo { flex-basis: calc(100% - 32px); }
   .arg__meta { margin-left: 31px; }
 }
+
+/* =========================================================================
+   Come studiare
+   ========================================================================= */
+
+.metodo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+}
+
+@media (min-width: 900px) {
+  .metodo { grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 44px; align-items: start; }
+}
+
+.fasi {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  position: relative;
+}
+
+.fase {
+  position: relative;
+  padding: 0 0 18px 26px;
+}
+.fase::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 7px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--bordo-forte);
+  background: var(--bg);
+}
+.fase:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 20px;
+  bottom: 2px;
+  width: 1px;
+  background: var(--bordo);
+}
+.fase--attuale::before { background: var(--testo); border-color: var(--testo); }
+.fase--passata { opacity: 0.55; }
+
+.fase__periodo {
+  font-size: 12.5px;
+  color: var(--testo-3);
+  font-variant-numeric: tabular-nums;
+}
+.fase__titolo {
+  font-size: 15px;
+  font-weight: var(--forte);
+  margin: 1px 0 3px;
+}
+.fase__testo {
+  font-size: 14px;
+  color: var(--testo-2);
+}
+.fase--attuale .fase__periodo::after {
+  content: " · ora";
+  color: var(--testo);
+}
+
+.consigli {
+  margin: 4px 0 0;
+  padding: 16px 18px 16px 34px;
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio-s);
+  background: var(--superficie);
+  font-size: 14px;
+  color: var(--testo-2);
+}
+.consigli li + li { margin-top: 8px; }
+.consigli__titolo {
+  margin: 0 0 10px -16px;
+  font-size: 12.5px;
+  font-weight: var(--forte);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--testo-2);
+  list-style: none;
+}
+
+.metodi {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.met {
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio-s);
+  background: var(--superficie);
+}
+.met > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 14px;
+  list-style: none;
+  cursor: pointer;
+}
+.met > summary::-webkit-details-marker { display: none; }
+.met__nome {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: var(--forte);
+}
+.met__fonte {
+  font-size: 12.5px;
+  color: var(--testo-3);
+  text-align: right;
+}
+.met ul {
+  margin: 0;
+  padding: 12px 18px 14px 34px;
+  border-top: 1px solid var(--bordo);
+  font-size: 14px;
+  color: var(--testo-2);
+}
+.met li + li { margin-top: 8px; }
+.met li::marker { color: var(--c); }
 
 /* =========================================================================
    Calendario

@@ -258,6 +258,7 @@ function raggruppa(lista) {
       materia: b.materia,
       argomento: b.argomento,
       titolo: b.titolo,
+      rif: b.rif,
       tipo: b.tipo,
       fase: b.fase,
       durata: b.durata,
@@ -348,6 +349,7 @@ function htmlSessione(b, { conData } = {}) {
             <span>${esc(m.nomeBreve ?? m.nome)}</span>
             <span class="sep" aria-hidden="true">·</span>
             <span>${fmtDurata(b.durata)}</span>
+            ${b.rif ? `<span class="sep" aria-hidden="true">·</span><span>${esc(b.rif)}</span>` : ''}
             ${conData ? `<span class="sep" aria-hidden="true">·</span><span>${esc(dataMedia(conData))}</span>` : ''}
           </span>
         </span>
@@ -735,6 +737,65 @@ function renderAvanzamento() {
   $('#avanzamento-totale').textContent = `${perc}% complessivo`;
 }
 
+function renderMetodo() {
+  const box = $('#metodo');
+  const strategia = app.piano.strategia ?? {};
+  const materie = [...app.materie.values()].filter((m) => m.metodo?.length);
+  if (!strategia.fasi?.length && !materie.length) {
+    box.closest('.sezione').hidden = true;
+    return;
+  }
+
+  // La fase in corso è l'ultima il cui periodo è già iniziato (la data d'inizio si ricava dal testo "1 – 22 dicembre").
+  const fasi = strategia.fasi ?? [];
+  const inizi = fasi.map((f) => inizioPeriodo(f.periodo));
+  let attuale = -1;
+  inizi.forEach((d, k) => { if (d && d <= app.oggi) attuale = k; });
+
+  const htmlFasi = fasi.length ? `
+    <ol class="fasi">
+      ${fasi.map((f, k) => `
+        <li class="fase${k === attuale ? ' fase--attuale' : ''}${k < attuale ? ' fase--passata' : ''}">
+          <p class="fase__periodo">${esc(f.periodo)}</p>
+          <p class="fase__titolo">${esc(f.titolo)}</p>
+          <p class="fase__testo">${esc(f.testo)}</p>
+        </li>`).join('')}
+    </ol>` : '';
+
+  const htmlConsigli = strategia.consigli?.length ? `
+    <ul class="consigli">
+      <li class="consigli__titolo">Ogni giorno</li>
+      ${strategia.consigli.map((c) => `<li>${esc(c)}</li>`).join('')}
+    </ul>` : '';
+
+  const htmlMaterie = materie.map((m) => `
+    <details class="met" style="--c:${esc(m.colore)}" data-metodo="${esc(m.id)}"${app.metodiAperti?.has(m.id) ? ' open' : ''}>
+      <summary>
+        <span class="met__nome"><span class="pallino" aria-hidden="true"></span>${esc(m.nomeBreve ?? m.nome)}</span>
+        ${m.fonte ? `<span class="met__fonte">${esc(m.fonte)}</span>` : ''}
+      </summary>
+      <ul>${m.metodo.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+    </details>`).join('');
+
+  box.innerHTML = `
+    <div>${htmlFasi}</div>
+    <div class="metodi">${htmlMaterie}${htmlConsigli}</div>`;
+}
+
+const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+
+/** Ricava la data d'inizio da testi come "1 – 22 dicembre", "26 dicembre – 4 gennaio", "8 gennaio". */
+function inizioPeriodo(testo) {
+  const parole = String(testo).toLowerCase().match(/\d+|[a-zà-ù]+/g) ?? [];
+  const giorno = Number(parole.find((x) => /^\d+$/.test(x)));
+  const mese = MESI.indexOf(parole.find((x) => MESI.includes(x)));
+  if (!giorno || mese < 0) return null;
+  // Anno: quello della data d'inizio del piano, +1 se il mese è prima del mese d'inizio.
+  const inizio = parseISO(app.inizio);
+  const anno = inizio.getUTCFullYear() + (mese < inizio.getUTCMonth() ? 1 : 0);
+  return `${anno}-${String(mese + 1).padStart(2, '0')}-${String(giorno).padStart(2, '0')}`;
+}
+
 function renderLegenda() {
   const materie = [...app.materie.values()].map((m) =>
     `<span class="legenda__voce"><span class="pallino" style="--c:${esc(m.colore)}"></span>${esc(m.nomeBreve ?? m.nome)}</span>`).join('');
@@ -834,6 +895,7 @@ function renderTutto() {
   renderOggi();
   renderSettimana();
   renderAvanzamento();
+  renderMetodo();
   renderLegenda();
   renderCalendario();
   renderPiede();
@@ -1314,6 +1376,14 @@ function collegaEventi() {
     else app.aperti.delete(d.dataset.materia);
     const apri = $('.mat__apri', d);
     if (apri) apri.textContent = d.open ? 'Chiudi' : 'Argomenti';
+  }, true);
+
+  $('#metodo').addEventListener('toggle', (e) => {
+    const d = e.target;
+    if (!d.matches?.('details.met')) return;
+    app.metodiAperti ??= new Set();
+    if (d.open) app.metodiAperti.add(d.dataset.metodo);
+    else app.metodiAperti.delete(d.dataset.metodo);
   }, true);
 
   $('#btn-tema').addEventListener('click', () => {

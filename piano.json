@@ -2,48 +2,155 @@
   "meta": {
     "titolo": "Sessione invernale",
     "esempio": true,
-    "notaEsempio": "Date degli esami e ore di studio sono quelle reali. Gli argomenti sono ancora provvisori: verranno sostituiti con quelli delle dispense."
+    "notaEsempio": "Date, ore e argomenti di Elettronica, Elettrotecnica, Sicurezza e Analisi 2 sono reali. Fisica 2 ed Economia hanno ancora argomenti provvisori."
   },
-
   "impostazioni": {
     "inizio": "2026-12-01",
-    "oreSettimanali": [6, 6, 6, 6, 6, 6, 6],
+    "oreSettimanali": [
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6
+    ],
     "periodi": [
-      { "dal": "2026-12-01", "al": "2026-12-22", "oreSettimanali": [2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5], "nota": "Lezioni" }
+      {
+        "dal": "2026-12-01",
+        "al": "2026-12-22",
+        "oreSettimanali": [
+          2.5,
+          2.5,
+          2.5,
+          2.5,
+          2.5,
+          2.5,
+          2.5
+        ],
+        "nota": "Lezioni"
+      }
     ],
     "durataBlocco": 90,
     "maxMateriePerGiorno": 2,
     "studioNelGiornoEsame": false,
     "giorniNonDisponibili": [
-      { "dal": "2026-12-23", "al": "2026-12-25", "nota": "Natale" }
+      {
+        "dal": "2026-12-23",
+        "al": "2026-12-25",
+        "nota": "Natale"
+      }
     ],
     "eccezioni": []
   },
-
   "materie": [
     {
       "id": "eln",
       "nome": "Elettronica",
       "nomeBreve": "Elettronica",
       "colore": "#BA7517",
-      "unita": "argomenti",
+      "unita": "capitoli",
       "priorita": "massima",
       "stato": "molto indietro",
-      "esame": { "data": "2027-01-07", "tipo": "Scritto", "alternative": [] },
+      "esame": {
+        "data": "2027-01-07",
+        "tipo": "Scritto",
+        "alternative": []
+      },
       "oreArgomento": 4,
-      "quotaEsercizi": 0.5,
-      "ripasso": { "giorni": 2, "ore": 10 },
+      "quotaEsercizi": 0.45,
+      "ripasso": {
+        "giorni": 2,
+        "ore": 10
+      },
       "argomenti": [
-        { "id": "diodi", "titolo": "Diodi e modelli" },
-        { "id": "raddr", "titolo": "Circuiti con diodi e raddrizzatori" },
-        { "id": "bjt", "titolo": "Transistor BJT" },
-        { "id": "bjt-pol", "titolo": "Polarizzazione del BJT" },
-        { "id": "bjt-amp", "titolo": "Amplificatori a BJT" },
-        { "id": "mos", "titolo": "Transistor MOSFET" },
-        { "id": "mos-amp", "titolo": "Amplificatori a MOSFET" },
-        { "id": "opamp", "titolo": "Amplificatore operazionale ideale" },
-        { "id": "opamp-circ", "titolo": "Circuiti con operazionali" },
-        { "id": "digit", "titolo": "Porte logiche e CMOS", "ore": 3 }
+        {
+          "id": "c01",
+          "titolo": "Introduzione ai sistemi elettronici e segnali",
+          "ore": 2,
+          "rif": "Cap. 1",
+          "quotaEsercizi": 0.25
+        },
+        {
+          "id": "c02",
+          "titolo": "Interruttori: ideale, reale, relè",
+          "ore": 1.5,
+          "rif": "Cap. 2",
+          "quotaEsercizi": 0.25
+        },
+        {
+          "id": "c03",
+          "titolo": "Il diodo e i suoi modelli",
+          "ore": 5,
+          "rif": "Cap. 3"
+        },
+        {
+          "id": "c04",
+          "titolo": "Circuiti di protezione e di limitazione",
+          "ore": 2.5,
+          "rif": "Cap. 4"
+        },
+        {
+          "id": "c05",
+          "titolo": "Alimentatori: raddrizzatori e regolatori",
+          "ore": 4.5,
+          "rif": "Cap. 5"
+        },
+        {
+          "id": "c06",
+          "titolo": "Il transistore bipolare (BJT)",
+          "ore": 6,
+          "rif": "Cap. 6"
+        },
+        {
+          "id": "c07",
+          "titolo": "Il transistore MOS",
+          "ore": 5,
+          "rif": "Cap. 7"
+        },
+        {
+          "id": "c08",
+          "titolo": "Amplificatori e retroazione",
+          "ore": 3.5,
+          "rif": "Cap. 8"
+        },
+        {
+          "id": "c09",
+          "titolo": "L'amplificatore operazionale",
+          "ore": 6,
+          "rif": "Cap. 9"
+        },
+        {
+          "id": "c10",
+          "titolo": "Acquisizione e conversione A/D e D/A",
+          "ore": 3.5,
+          "rif": "Cap. 10",
+          "quotaEsercizi": 0.35
+        },
+        {
+          "id": "c11",
+          "titolo": "Circuiti digitali",
+          "ore": 3.5,
+          "rif": "Cap. 11",
+          "quotaEsercizi": 0.35
+        },
+        {
+          "id": "c12",
+          "titolo": "Memorie a semiconduttore",
+          "ore": 2,
+          "rif": "Cap. 12",
+          "quotaEsercizi": 0.2
+        }
+      ],
+      "fonte": "Manuale di studio di Elettronica",
+      "metodo": [
+        "Ordine consigliato dal manuale: i capitoli 1–3 sono la base di tutto. I capitoli 4 e 5 applicano il diodo, in qualunque ordine. Studia 6 e 7 in sequenza, perché BJT e MOS seguono lo stesso schema (polarizzazione, piccolo segnale, amplificatori). L'8 serve per il 9, e i capitoli 10–12 richiedono 7 e 9.",
+        "Per ogni capitolo leggi prima il riquadro viola «In parole semplici», poi la teoria. Alla fine rileggilo per verificare di aver capito.",
+        "I riquadri verdi «Metodo» sono le procedure da applicare all'esame (per esempio ipotesi–analisi–verifica per i circuiti con diodi): impara i passi a memoria.",
+        "Rifai gli esempi svolti coprendo la soluzione, poi gli esercizi di fine capitolo. Controlla con l'Appendice B solo dopo.",
+        "Usa il formulario (Appendice A) fin dai primi esercizi, così sai dove trovare tutto.",
+        "BJT, MOS e operazionale (capitoli 6, 7 e 9) hanno più ore nel piano perché sono il cuore degli esercizi.",
+        "Nel ripasso rileggi tutti i riquadri rossi «Attenzione»: sono gli errori più frequenti."
       ]
     },
     {
@@ -51,27 +158,89 @@
       "nome": "Elettrotecnica",
       "nomeBreve": "Elettrotecnica",
       "colore": "#1D9E75",
-      "unita": "argomenti",
+      "unita": "capitoli",
       "priorita": "massima",
       "stato": "molto indietro",
-      "esame": { "data": "2027-01-09", "tipo": "Scritto", "alternative": [] },
-      "oreArgomento": 3.5,
+      "esame": {
+        "data": "2027-01-09",
+        "tipo": "Scritto",
+        "alternative": []
+      },
+      "oreArgomento": 4,
       "quotaEsercizi": 0.55,
-      "ripasso": { "giorni": 1, "ore": 6 },
+      "ripasso": {
+        "giorni": 1,
+        "ore": 6
+      },
       "argomenti": [
-        { "id": "kirch", "titolo": "Grandezze elettriche e leggi di Kirchhoff", "ore": 2.5 },
-        { "id": "bipoli", "titolo": "Bipoli, serie e parallelo", "ore": 2.5 },
-        { "id": "nodi", "titolo": "Metodo dei nodi" },
-        { "id": "maglie", "titolo": "Metodo delle maglie" },
-        { "id": "thev", "titolo": "Thévenin, Norton e sovrapposizione" },
-        { "id": "cl", "titolo": "Condensatori e induttori", "ore": 2.5 },
-        { "id": "trans1", "titolo": "Transitori del primo ordine" },
-        { "id": "trans2", "titolo": "Transitori del secondo ordine" },
-        { "id": "fasori", "titolo": "Regime sinusoidale e fasori" },
-        { "id": "imped", "titolo": "Impedenza e ammettenza" },
-        { "id": "pot", "titolo": "Potenze e rifasamento" },
-        { "id": "trifase", "titolo": "Sistemi trifase" },
-        { "id": "doppi", "titolo": "Doppi bipoli", "ore": 3 }
+        {
+          "id": "c01",
+          "titolo": "Grandezze elettriche e leggi di Kirchhoff",
+          "ore": 2.5,
+          "rif": "Cap. 1"
+        },
+        {
+          "id": "c02",
+          "titolo": "Potenza e bipoli ideali",
+          "ore": 2,
+          "rif": "Cap. 2"
+        },
+        {
+          "id": "c03",
+          "titolo": "Circuiti resistivi e metodo dei nodi",
+          "ore": 5,
+          "rif": "Cap. 3"
+        },
+        {
+          "id": "c04",
+          "titolo": "Thevenin, Norton e tripoli",
+          "ore": 5,
+          "rif": "Cap. 4"
+        },
+        {
+          "id": "c05",
+          "titolo": "Condensatori e induttori",
+          "ore": 2.5,
+          "rif": "Cap. 5"
+        },
+        {
+          "id": "c06",
+          "titolo": "Transitori del primo ordine",
+          "ore": 5,
+          "rif": "Cap. 6"
+        },
+        {
+          "id": "c07",
+          "titolo": "Regime sinusoidale e fasori",
+          "ore": 6,
+          "rif": "Cap. 7"
+        },
+        {
+          "id": "c08",
+          "titolo": "Potenza in regime sinusoidale e rifasamento",
+          "ore": 4.5,
+          "rif": "Cap. 8"
+        },
+        {
+          "id": "c09",
+          "titolo": "Sistemi trifase",
+          "ore": 4.5,
+          "rif": "Cap. 9"
+        },
+        {
+          "id": "c10",
+          "titolo": "Trasformatori",
+          "ore": 4,
+          "rif": "Cap. 10"
+        }
+      ],
+      "fonte": "Manuale di studio di Elettrotecnica",
+      "metodo": [
+        "Ordine consigliato dal manuale: i capitoli 1–4 sono la base, e i loro metodi si riusano identici in alternata. I capitoli 5 e 6 introducono la dinamica. Il 7 (fasori e impedenze) è indispensabile per i successivi: studia 8, 9 e 10 in quest'ordine.",
+        "Dal capitolo 3 in poi ogni capitolo ha un «Esercizio d'esame svolto»: fallo da solo e a tempo prima di leggere la soluzione. È la simulazione più vicina all'esame.",
+        "I riquadri rossi segnalano anche i refusi presenti nelle slide del corso: segnateli.",
+        "Il piano dà più tempo agli esercizi che alla teoria (circa 55%): Elettrotecnica si passa risolvendo circuiti.",
+        "L'8 gennaio rifai gli esercizi d'esame svolti di tutti i capitoli, con il formulario (Appendice A) accanto."
       ]
     },
     {
@@ -79,25 +248,209 @@
       "nome": "Legislazione aeronautica, Fattori umani e Sicurezza",
       "nomeBreve": "Sicurezza",
       "colore": "#D4537E",
-      "unita": "argomenti",
+      "unita": "capitoli",
       "priorita": "normale",
       "stato": "in pari",
-      "esame": { "data": "2027-01-21", "tipo": "Scritto", "alternative": ["2027-02-17"] },
-      "oreArgomento": 2,
-      "quotaEsercizi": 0,
-      "ripasso": { "giorni": 1, "ore": 5 },
+      "esame": {
+        "data": "2027-01-21",
+        "tipo": "Scritto (quiz a risposta multipla)",
+        "alternative": [
+          "2027-02-17"
+        ]
+      },
+      "oreArgomento": 1.5,
+      "quotaEsercizi": 0.25,
+      "ripasso": {
+        "giorni": 2,
+        "ore": 6
+      },
       "argomenti": [
-        { "id": "s1", "titolo": "Safety Management System", "parte": "Sicurezza", "fatto": true },
-        { "id": "s2", "titolo": "Gestione del rischio", "parte": "Sicurezza", "fatto": true },
-        { "id": "s3", "titolo": "Reporting e just culture", "parte": "Sicurezza", "fatto": true },
-        { "id": "s4", "titolo": "Indagini su incidenti e inconvenienti", "parte": "Sicurezza" },
-        { "id": "s5", "titolo": "Cultura della sicurezza", "parte": "Sicurezza", "ore": 1.5 },
-        { "id": "f1", "titolo": "ICAO e Convenzione di Chicago", "parte": "Fattori umani e Legislazione", "fatto": true },
-        { "id": "f2", "titolo": "EASA e regolamenti europei", "parte": "Fattori umani e Legislazione", "fatto": true },
-        { "id": "f3", "titolo": "Codice della navigazione", "parte": "Fattori umani e Legislazione" },
-        { "id": "f4", "titolo": "Modello SHELL e prestazioni umane", "parte": "Fattori umani e Legislazione" },
-        { "id": "f5", "titolo": "Errore umano e modello di Reason", "parte": "Fattori umani e Legislazione" },
-        { "id": "f6", "titolo": "Crew Resource Management", "parte": "Fattori umani e Legislazione", "ore": 1.5 }
+        {
+          "id": "s01",
+          "titolo": "Introduzione ed enti aeronautici",
+          "ore": 1.5,
+          "rif": "Sicurezza, cap. 1",
+          "parte": "Sicurezza"
+        },
+        {
+          "id": "s02",
+          "titolo": "Safety, security, errore umano e CRM",
+          "ore": 1.5,
+          "rif": "Sicurezza, cap. 2",
+          "parte": "Sicurezza"
+        },
+        {
+          "id": "s03",
+          "titolo": "Inchieste, strutture del velivolo e fatica",
+          "ore": 2,
+          "rif": "Sicurezza, cap. 3",
+          "parte": "Sicurezza"
+        },
+        {
+          "id": "s04",
+          "titolo": "Sicurezza strutturale",
+          "ore": 1.5,
+          "rif": "Sicurezza, cap. 4",
+          "parte": "Sicurezza"
+        },
+        {
+          "id": "s05",
+          "titolo": "Analisi di sicurezza e Safety Management System",
+          "ore": 1.5,
+          "rif": "Sicurezza, cap. 5",
+          "parte": "Sicurezza"
+        },
+        {
+          "id": "s06",
+          "titolo": "Sicurezza attiva: tecnologie per la sicurezza del volo",
+          "ore": 1.5,
+          "rif": "Sicurezza, cap. 6",
+          "parte": "Sicurezza"
+        },
+        {
+          "id": "s07",
+          "titolo": "Sicurezza passiva e navigazione aerea",
+          "ore": 1.5,
+          "rif": "Sicurezza, cap. 7",
+          "parte": "Sicurezza"
+        },
+        {
+          "id": "s08",
+          "titolo": "Servizi di assistenza al volo e traffico aereo",
+          "ore": 1,
+          "rif": "Sicurezza, cap. 8",
+          "parte": "Sicurezza"
+        },
+        {
+          "id": "s09",
+          "titolo": "Segnaletica aeroportuale",
+          "ore": 1,
+          "rif": "Sicurezza, cap. 9",
+          "parte": "Sicurezza"
+        },
+        {
+          "id": "s10",
+          "titolo": "Aiuti visivi luminosi e incidente di Linate",
+          "ore": 1,
+          "rif": "Sicurezza, cap. 10",
+          "parte": "Sicurezza"
+        },
+        {
+          "id": "s11",
+          "titolo": "Wind shear, bird strike e US Airways 1549",
+          "ore": 1,
+          "rif": "Sicurezza, cap. 11",
+          "parte": "Sicurezza"
+        },
+        {
+          "id": "l01",
+          "titolo": "Sicurezza, affidabilità e aeronavigabilità",
+          "ore": 1,
+          "rif": "Legislazione, cap. 1",
+          "parte": "Legislazione"
+        },
+        {
+          "id": "l02",
+          "titolo": "ICAO, Convenzione di Chicago e autorità nazionali",
+          "ore": 1,
+          "rif": "Legislazione, cap. 2",
+          "parte": "Legislazione"
+        },
+        {
+          "id": "l03",
+          "titolo": "Enti europei: UE, Eurocontrol, JAA ed EASA",
+          "ore": 1,
+          "rif": "Legislazione, cap. 3",
+          "parte": "Legislazione"
+        },
+        {
+          "id": "l04",
+          "titolo": "La struttura normativa europea",
+          "ore": 1,
+          "rif": "Legislazione, cap. 4",
+          "parte": "Legislazione"
+        },
+        {
+          "id": "l05",
+          "titolo": "Aeronavigabilità: certificazione e navigabilità continua",
+          "ore": 1,
+          "rif": "Legislazione, cap. 5",
+          "parte": "Legislazione"
+        },
+        {
+          "id": "l06",
+          "titolo": "ECAC, ETOPS e il caso Air Transat 236",
+          "ore": 1,
+          "rif": "Legislazione, cap. 6",
+          "parte": "Legislazione"
+        },
+        {
+          "id": "f07",
+          "titolo": "Fattori umani: definizioni e importanza",
+          "ore": 1,
+          "rif": "Fattori umani, cap. 7",
+          "parte": "Fattori umani"
+        },
+        {
+          "id": "f08",
+          "titolo": "Errori di manutenzione: casi, costi e caratteristiche",
+          "ore": 1,
+          "rif": "Fattori umani, cap. 8",
+          "parte": "Fattori umani"
+        },
+        {
+          "id": "f09",
+          "titolo": "Errore umano: modelli e classificazioni",
+          "ore": 1.5,
+          "rif": "Fattori umani, cap. 9",
+          "parte": "Fattori umani"
+        },
+        {
+          "id": "f10",
+          "titolo": "Dirty dozen, prestazioni umane, stress e cultura della sicurezza",
+          "ore": 1.5,
+          "rif": "Fattori umani, cap. 10",
+          "parte": "Fattori umani"
+        },
+        {
+          "id": "f11",
+          "titolo": "Fattore umano, errore umano e fattori cognitivi",
+          "ore": 1,
+          "rif": "Fattori umani, cap. 11",
+          "parte": "Fattori umani"
+        },
+        {
+          "id": "f12",
+          "titolo": "Il modello SHELL",
+          "ore": 1,
+          "rif": "Fattori umani, cap. 12",
+          "parte": "Fattori umani"
+        },
+        {
+          "id": "f13",
+          "titolo": "HFACS e il rapporto d'incidente",
+          "ore": 1,
+          "rif": "Fattori umani, cap. 13",
+          "parte": "Fattori umani"
+        },
+        {
+          "id": "f14",
+          "titolo": "Casi di studio: spazio aereo italiano, Pantelleria, Linate",
+          "ore": 1,
+          "rif": "Fattori umani, cap. 14",
+          "parte": "Fattori umani"
+        }
+      ],
+      "fonte": "Dispense di Sicurezza e di Fattori umani e Legislazione",
+      "tipoEsercizi": "quiz",
+      "tipoRipasso": "quiz",
+      "metodo": [
+        "L'esame è un quiz a risposta multipla su due dispense: Sicurezza (11 capitoli) e Fattori umani e Legislazione (14 capitoli).",
+        "Per ogni capitolo: leggilo, poi fai le domande di ripasso, che hanno lo stesso formato dell'esame, e controlla le risposte nell'Appendice A. Segna quelle sbagliate e rifalle qualche giorno dopo.",
+        "I casi di studio (riquadri blu) fanno parte del programma: per ognuno ricorda cosa è successo, la causa e cosa è cambiato dopo.",
+        "Usa il glossario delle sigle (Appendice B) come flashcard: nei quiz le sigle sono una trappola classica.",
+        "Alcuni capitoli di Legislazione si basano su appunti degli anni scorsi (riquadri «Fonte») e alcune norme sono segnate «da verificare»: quando arrivano le slide nuove, controlla quelle parti.",
+        "Gli ultimi due giorni prima dell'esame (19 e 20 gennaio) sono solo quiz di tutti i capitoli."
       ]
     },
     {
@@ -108,24 +461,101 @@
       "unita": "argomenti",
       "priorita": "normale",
       "stato": "a buon punto",
-      "esame": { "data": "2027-01-29", "tipo": "Scritto", "alternative": ["2027-02-12"] },
+      "esame": {
+        "data": "2027-01-29",
+        "tipo": "Scritto",
+        "alternative": [
+          "2027-02-12"
+        ]
+      },
       "oreArgomento": 3.5,
       "quotaEsercizi": 0.6,
-      "ripasso": { "giorni": 2, "ore": 9 },
+      "ripasso": {
+        "giorni": 2,
+        "ore": 10
+      },
       "argomenti": [
-        { "id": "serie-fun", "titolo": "Successioni e serie di funzioni", "fatto": true },
-        { "id": "serie-pot", "titolo": "Serie di potenze e di Fourier", "fatto": true },
-        { "id": "rn", "titolo": "Topologia di ℝⁿ, limiti e continuità", "ore": 2.5, "fatto": true },
-        { "id": "diff", "titolo": "Derivate parziali e differenziabilità", "fatto": true },
-        { "id": "maxmin", "titolo": "Massimi e minimi liberi", "fatto": true },
-        { "id": "vinc", "titolo": "Massimi e minimi vincolati" },
-        { "id": "curve", "titolo": "Curve e integrali curvilinei", "ore": 3 },
-        { "id": "forme", "titolo": "Forme differenziali", "ore": 3 },
-        { "id": "int2", "titolo": "Integrali doppi" },
-        { "id": "int3", "titolo": "Integrali tripli" },
-        { "id": "sup", "titolo": "Superfici e integrali di superficie", "ore": 3 },
-        { "id": "gauss", "titolo": "Teoremi di Gauss e Stokes", "ore": 3 },
-        { "id": "edo", "titolo": "Equazioni differenziali" }
+        {
+          "id": "rn",
+          "titolo": "Spazio ℝⁿ e funzioni di più variabili",
+          "ore": 2,
+          "rif": "Cap. 1–2",
+          "quotaEsercizi": 0.3
+        },
+        {
+          "id": "lim",
+          "titolo": "Limiti e continuità in più variabili",
+          "ore": 2.5,
+          "rif": "Cap. 3"
+        },
+        {
+          "id": "diff",
+          "titolo": "Derivate parziali, gradiente, differenziale",
+          "ore": 3.5,
+          "rif": "Cap. 4.1–4.7"
+        },
+        {
+          "id": "maxmin",
+          "titolo": "Taylor, massimi e minimi liberi",
+          "ore": 3.5,
+          "rif": "Cap. 4.8–4.11"
+        },
+        {
+          "id": "int2",
+          "titolo": "Integrali doppi",
+          "ore": 4,
+          "rif": "Cap. 5.1–5.3"
+        },
+        {
+          "id": "int3",
+          "titolo": "Integrali tripli",
+          "ore": 4,
+          "rif": "Cap. 5.4"
+        },
+        {
+          "id": "curv",
+          "titolo": "Curve e integrali curvilinei",
+          "ore": 4,
+          "rif": "Cap. 6"
+        },
+        {
+          "id": "sup",
+          "titolo": "Superfici e integrali di superficie, flusso",
+          "ore": 3.5,
+          "rif": "Cap. 7"
+        },
+        {
+          "id": "gsg",
+          "titolo": "Teoremi di Green, Stokes e Gauss",
+          "ore": 3.5,
+          "rif": "Cap. 8"
+        },
+        {
+          "id": "cons",
+          "titolo": "Campi vettoriali conservativi",
+          "ore": 3,
+          "rif": "Cap. 9"
+        },
+        {
+          "id": "serie",
+          "titolo": "Serie numeriche",
+          "ore": 3.5,
+          "rif": "Cap. 10"
+        },
+        {
+          "id": "sfun",
+          "titolo": "Serie di funzioni, di potenze e di Fourier",
+          "ore": 4.5,
+          "rif": "Cap. 11"
+        }
+      ],
+      "fonte": "Appunti di Analisi Matematica 2 (Niero)",
+      "metodo": [
+        "Gli appunti (Niero, A.A. 2021/22) coprono i capitoli 1–11 e non hanno un capitolo sulle equazioni differenziali. Controlla nel programma del tuo corso se ci sono: se sì, dimmelo e le aggiungo.",
+        "Lo scritto è a esercizi, quindi il piano dà circa il 60% del tempo alla pratica. Per ogni argomento ripassa la teoria negli appunti e poi fai esercizi.",
+        "Visto che sei avanti, segna come fatti gli argomenti che sai già (tocca l'argomento in Avanzamento): il piano li toglie e ridistribuisce il tempo.",
+        "Integrali doppi e tripli, curvilinei e di superficie, teoremi di Green, Stokes e Gauss e campi conservativi formano un unico blocco: studiali in sequenza e alla fine fai esercizi che li mescolano.",
+        "Il 27 e il 28 gennaio solo ripasso ed esercizi d'esame a tempo."
       ]
     },
     {
@@ -139,27 +569,105 @@
       "esame": {
         "data": "2027-02-05",
         "tipo": "Scritto + orale",
-        "alternative": ["2027-01-22"],
-        "orale": { "data": "2027-02-12", "provvisoria": true, "ore": 12 }
+        "alternative": [
+          "2027-01-22"
+        ],
+        "orale": {
+          "data": "2027-02-12",
+          "provvisoria": true,
+          "ore": 12
+        }
       },
       "oreArgomento": 4,
       "quotaEsercizi": 0.45,
-      "ripasso": { "giorni": 2, "ore": 10 },
+      "ripasso": {
+        "giorni": 2,
+        "ore": 10
+      },
       "argomenti": [
-        { "id": "cap1", "titolo": "Forza e campo elettrostatico", "parte": "Libro" },
-        { "id": "cap2", "titolo": "Lavoro elettrico e potenziale", "parte": "Libro" },
-        { "id": "cap3", "titolo": "Legge di Gauss", "parte": "Libro", "ore": 3.5 },
-        { "id": "cap4", "titolo": "Conduttori e capacità", "parte": "Libro" },
-        { "id": "cap5", "titolo": "Dielettrici", "parte": "Libro", "ore": 3 },
-        { "id": "cap6", "titolo": "Corrente elettrica", "parte": "Libro", "ore": 3 },
-        { "id": "cap7", "titolo": "Forza magnetica e campo magnetico", "parte": "Libro" },
-        { "id": "cap8", "titolo": "Sorgenti del campo magnetico", "parte": "Libro" },
-        { "id": "cap9", "titolo": "Proprietà magnetiche della materia", "parte": "Libro", "ore": 3 },
-        { "id": "cap10", "titolo": "Induzione elettromagnetica", "parte": "Libro" },
-        { "id": "cap11", "titolo": "Equazioni di Maxwell", "parte": "Libro", "ore": 3 },
-        { "id": "cap12", "titolo": "Onde elettromagnetiche", "parte": "Libro", "ore": 3 },
-        { "id": "ghigo1", "titolo": "Appunti Ghigo — elettrostatica", "parte": "Appunti prof. Ghigo", "ore": 2, "esercizi": false },
-        { "id": "ghigo2", "titolo": "Appunti Ghigo — magnetismo e induzione", "parte": "Appunti prof. Ghigo", "ore": 2, "esercizi": false }
+        {
+          "id": "cap1",
+          "titolo": "Forza e campo elettrostatico",
+          "parte": "Libro"
+        },
+        {
+          "id": "cap2",
+          "titolo": "Lavoro elettrico e potenziale",
+          "parte": "Libro"
+        },
+        {
+          "id": "cap3",
+          "titolo": "Legge di Gauss",
+          "parte": "Libro",
+          "ore": 3.5
+        },
+        {
+          "id": "cap4",
+          "titolo": "Conduttori e capacità",
+          "parte": "Libro"
+        },
+        {
+          "id": "cap5",
+          "titolo": "Dielettrici",
+          "parte": "Libro",
+          "ore": 3
+        },
+        {
+          "id": "cap6",
+          "titolo": "Corrente elettrica",
+          "parte": "Libro",
+          "ore": 3
+        },
+        {
+          "id": "cap7",
+          "titolo": "Forza magnetica e campo magnetico",
+          "parte": "Libro"
+        },
+        {
+          "id": "cap8",
+          "titolo": "Sorgenti del campo magnetico",
+          "parte": "Libro"
+        },
+        {
+          "id": "cap9",
+          "titolo": "Proprietà magnetiche della materia",
+          "parte": "Libro",
+          "ore": 3
+        },
+        {
+          "id": "cap10",
+          "titolo": "Induzione elettromagnetica",
+          "parte": "Libro"
+        },
+        {
+          "id": "cap11",
+          "titolo": "Equazioni di Maxwell",
+          "parte": "Libro",
+          "ore": 3
+        },
+        {
+          "id": "cap12",
+          "titolo": "Onde elettromagnetiche",
+          "parte": "Libro",
+          "ore": 3
+        },
+        {
+          "id": "ghigo1",
+          "titolo": "Appunti Ghigo — elettrostatica",
+          "parte": "Appunti prof. Ghigo",
+          "ore": 2,
+          "esercizi": false
+        },
+        {
+          "id": "ghigo2",
+          "titolo": "Appunti Ghigo — magnetismo e induzione",
+          "parte": "Appunti prof. Ghigo",
+          "ore": 2,
+          "esercizi": false
+        }
+      ],
+      "metodo": [
+        "In arrivo: mandami le dispense di Fisica 2 e scrivo il metodo."
       ]
     },
     {
@@ -170,20 +678,113 @@
       "unita": "pacchetti di slide",
       "priorita": "normale",
       "stato": "in pari",
-      "esame": { "data": "2027-02-15", "tipo": "Scritto", "alternative": ["2027-01-27"] },
+      "esame": {
+        "data": "2027-02-15",
+        "tipo": "Scritto",
+        "alternative": [
+          "2027-01-27"
+        ]
+      },
       "oreArgomento": 3,
       "quotaEsercizi": 0.3,
-      "ripasso": { "giorni": 2, "ore": 6 },
+      "ripasso": {
+        "giorni": 2,
+        "ore": 6
+      },
       "argomenti": [
-        { "id": "p1", "titolo": "Slide 1 — L'impresa e il sistema economico", "fatto": true },
-        { "id": "p2", "titolo": "Slide 2 — Bilancio e contabilità", "fatto": true },
-        { "id": "p3", "titolo": "Slide 3 — Costi e analisi di break-even", "fatto": true },
-        { "id": "p4", "titolo": "Slide 4 — Valutazione degli investimenti" },
-        { "id": "p5", "titolo": "Slide 5 — Strutture organizzative" },
-        { "id": "p6", "titolo": "Slide 6 — Mercati e concorrenza" },
-        { "id": "p7", "titolo": "Slide 7 — Strategia d'impresa" },
-        { "id": "p8", "titolo": "Slide 8 — Gestione dei progetti", "disponibileDal": "2026-12-22" }
+        {
+          "id": "p1",
+          "titolo": "Slide 1 — L'impresa e il sistema economico",
+          "fatto": true
+        },
+        {
+          "id": "p2",
+          "titolo": "Slide 2 — Bilancio e contabilità",
+          "fatto": true
+        },
+        {
+          "id": "p3",
+          "titolo": "Slide 3 — Costi e analisi di break-even",
+          "fatto": true
+        },
+        {
+          "id": "p4",
+          "titolo": "Slide 4 — Valutazione degli investimenti"
+        },
+        {
+          "id": "p5",
+          "titolo": "Slide 5 — Strutture organizzative"
+        },
+        {
+          "id": "p6",
+          "titolo": "Slide 6 — Mercati e concorrenza"
+        },
+        {
+          "id": "p7",
+          "titolo": "Slide 7 — Strategia d'impresa"
+        },
+        {
+          "id": "p8",
+          "titolo": "Slide 8 — Gestione dei progetti",
+          "disponibileDal": "2026-12-22"
+        }
+      ],
+      "metodo": [
+        "In arrivo: mandami le slide o le dispense di Economia e scrivo il metodo."
       ]
     }
-  ]
+  ],
+  "strategia": {
+    "fasi": [
+      {
+        "periodo": "1 – 22 dicembre",
+        "titolo": "Impostare le due materie di gennaio",
+        "testo": "2,5 ore al giorno durante le lezioni. Circa l'80% del tempo va a Elettronica ed Elettrotecnica: capitoli base, esempi svolti, primi esercizi. Le altre materie hanno una sessione a settimana, per stare al passo con le lezioni senza accumulare."
+      },
+      {
+        "periodo": "23 – 25 dicembre",
+        "titolo": "Pausa",
+        "testo": "Niente studio. Il piano ne tiene già conto."
+      },
+      {
+        "periodo": "26 dicembre – 4 gennaio",
+        "titolo": "Elettronica ed Elettrotecnica a fondo",
+        "testo": "6 ore al giorno. Si chiudono i capitoli rimasti e si passa agli esercizi in stile esame. Resta qualche sessione delle altre materie, per non perderne il filo."
+      },
+      {
+        "periodo": "5 – 6 gennaio",
+        "titolo": "Ripasso di Elettronica",
+        "testo": "Solo Elettronica: formulario, errori tipici, esercizi a tempo senza guardare le soluzioni. Esame il 7."
+      },
+      {
+        "periodo": "8 gennaio",
+        "titolo": "Ripasso di Elettrotecnica",
+        "testo": "Rifare gli esercizi d'esame svolti di tutti i capitoli. Esame il 9."
+      },
+      {
+        "periodo": "10 – 20 gennaio",
+        "titolo": "Sicurezza, Analisi, Fisica",
+        "testo": "Sicurezza è la più vicina: lettura dei capitoli e quiz di ripasso, con gli ultimi due giorni solo quiz. In parallelo Analisi e Fisica. Esame di Sicurezza il 21."
+      },
+      {
+        "periodo": "22 – 28 gennaio",
+        "titolo": "Analisi, poi ripasso",
+        "testo": "Analisi chiude gli argomenti e negli ultimi due giorni fa solo ripasso ed esercizi d'esame. Fisica continua. Esame di Analisi il 29."
+      },
+      {
+        "periodo": "30 gennaio – 15 febbraio",
+        "titolo": "Fisica ed Economia",
+        "testo": "Fisica fino allo scritto del 5 febbraio, poi preparazione dell'orale (~12 febbraio). Economia chiude e si ripassa prima del 15. I giorni liberi di febbraio sono margine per recuperare."
+      }
+    ],
+    "consigli": [
+      "Una sessione è un blocco da 60–90 minuti. Fra una e l'altra fai 10 minuti di pausa lontano dal telefono.",
+      "Comincia la giornata dalla sessione più difficile, quando sei più fresco.",
+      "Spunta le sessioni appena le finisci. Se un giorno salta, usa «Salta questo giorno» la sera stessa: il piano si riorganizza e non accumuli arretrati.",
+      "La domenica sera guarda la settimana successiva e controlla se ci sono sessioni rimaste indietro.",
+      "Negli scritti a esercizi la teoria serve per risolvere: dopo ogni capitolo fai gli esercizi senza guardare la soluzione, e solo dopo controlla.",
+      "Tieni un quaderno degli errori: ogni esercizio sbagliato, con il perché. Nel ripasso rileggi prima quello.",
+      "Se riesci a procurarti i temi d'esame degli anni scorsi, sono la simulazione migliore: usali nei giorni di ripasso, a tempo."
+    ]
+  }
 }

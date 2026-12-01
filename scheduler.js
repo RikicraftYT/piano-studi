@@ -82,7 +82,7 @@ export function costruisciBlocchi(piano) {
       const minTeo = totale - minEs;
       const parti = [
         ...dividi(minTeo, max).map((d) => ({ tipo: a.tipo ?? 'teoria', durata: d })),
-        ...dividi(minEs, max).map((d) => ({ tipo: 'esercizi', durata: d })),
+        ...dividi(minEs, max).map((d) => ({ tipo: m.tipoEsercizi ?? 'esercizi', durata: d })),
       ];
       const perTipo = {};
       parti.forEach((p) => { perTipo[p.tipo] = (perTipo[p.tipo] ?? 0) + 1; });
@@ -95,6 +95,7 @@ export function costruisciBlocchi(piano) {
           materia: m.id,
           argomento: a.id,
           titolo: a.titolo,
+          rif: a.rif ?? null,
           tipo: p.tipo,
           durata: p.durata,
           indice: contatori[p.tipo],
@@ -223,7 +224,7 @@ export function creaDisponibilita(piano, saltati = []) {
 
 /* ---------- Pianificazione ---------- */
 
-const PESO_PRIORITA = { massima: 1.8, alta: 1.15, normale: 1, bassa: 0.85 };
+const PESO_PRIORITA = { massima: 3, alta: 1.15, normale: 1, bassa: 0.85 };
 const TOLLERANZA = 15; // minuti che si possono sforare in un giorno
 const MINIMO_UTILE = 30; // sotto questa soglia il giorno è considerato pieno
 
@@ -235,7 +236,8 @@ const MINIMO_UTILE = 30; // sotto questa soglia il giorno è considerato pieno
  * suo ripasso finale) e il prossimo blocco va alla materia con più credito.
  * Così si studiano più materie in parallelo, con più tempo a quelle con
  * l'esame vicino, invece di finire una materia e poi passare alla successiva.
- * Una materia in ritardo critico ha comunque la precedenza.
+ * Una materia in ritardo critico ha comunque la precedenza, e così le materie
+ * il cui lavoro, sommato a quello degli esami precedenti, satura le ore rimaste.
  * Negli ultimi giorni prima di ogni esame la materia ha la precedenza e si fa
  * ripasso; tra scritto e orale si prepara l'orale.
  * Al massimo `maxMateriePerGiorno` materie al giorno.
@@ -342,6 +344,19 @@ export function pianifica(piano, blocchi, { da, saltati = [] } = {}) {
       if (!x.focus) s.credito += (capacita[i] * x.urgenza * s.peso) / Math.max(totale, 1);
     }
 
+    // Controllo congiunto: se il lavoro di tutte le materie con esame entro una
+    // certa data supera il 90% delle ore rimaste fino a quella data, quelle
+    // materie diventano critiche e le altre usano solo il tempo che avanza.
+    const critiche = new Set();
+    const perScadenza = [...st].filter((s) => i < s.indiceEsame).sort((a, b) => a.indiceEsame - b.indiceEsame);
+    let domanda = 0;
+    perScadenza.forEach((s, k) => {
+      domanda += minuti(s.studio) + minuti(s.ripasso);
+      if (domanda >= 0.9 * capTra(i, s.indiceEsame)) {
+        for (const x of perScadenza.slice(0, k + 1)) critiche.add(x.m.id);
+      }
+    });
+
     const materieOggi = new Set();
     while (libero >= MINIMO_UTILE) {
       let scelta = null;
@@ -356,7 +371,8 @@ export function pianifica(piano, blocchi, { da, saltati = [] } = {}) {
 
         let punteggio = s.credito;
         if (x.focus) punteggio = 1e6 + x.urgenza;
-        else if (x.urgenza >= 0.85) punteggio = 1e5 * Math.min(x.urgenza * s.peso, 9); // in ritardo critico, ma mai sopra il ripasso
+        else if (critiche.has(s.m.id)) punteggio = 1e5 + s.credito; // tempo stretto: precedenza, ma mai sopra il ripasso
+        else if (x.urgenza >= 0.85) punteggio = 1e5 * Math.min(x.urgenza * s.peso, 9); // in ritardo critico
         if (punteggio > miglior) { miglior = punteggio; scelta = { s, b: prossimo }; }
       }
 
