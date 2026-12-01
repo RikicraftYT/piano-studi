@@ -1,0 +1,23 @@
+-- Tabella per sincronizzare i progressi del piano di studi tra dispositivi.
+-- Da eseguire una volta nel SQL Editor del progetto Neon, dopo aver attivato
+-- la Data API con Neon Auth (Managed Better Auth).
+--
+-- Una riga per utente; con la Row-Level Security ognuno legge e scrive solo
+-- la propria riga. auth.user_id() è l'id dell'utente collegato (claim "sub"
+-- del token di accesso).
+
+CREATE TABLE IF NOT EXISTS progressi (
+  user_id    text PRIMARY KEY DEFAULT (auth.user_id()),
+  dati       jsonb NOT NULL,
+  aggiornato timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE progressi ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS propri_progressi ON progressi;
+CREATE POLICY propri_progressi ON progressi
+  FOR ALL TO authenticated
+  USING (auth.user_id() = user_id)
+  WITH CHECK (auth.user_id() = user_id);
+
+GRANT SELECT, INSERT, UPDATE ON progressi TO authenticated;

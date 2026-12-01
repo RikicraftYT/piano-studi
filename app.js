@@ -2,6 +2,7 @@ import {
   costruisciBlocchi, pianifica, creaDisponibilita, appelliDi,
   addDays, diffDays, weekday, lunediDi, oggiISO, parseISO, hashStringa,
 } from './scheduler.js';
+import { creaSync, unisciStati } from './sync.js';
 
 /* =========================================================================
    Costanti e utilità
@@ -95,7 +96,7 @@ const app = {
 };
 
 function statoVuoto() {
-  return { fatti: {}, saltati: [], snapshot: null, tema: 'auto' };
+  return { fatti: {}, saltati: [], modifiche: {}, snapshot: null, tema: 'auto' };
 }
 
 function caricaLocale() {
@@ -103,7 +104,7 @@ function caricaLocale() {
     const raw = localStorage.getItem(CHIAVE);
     if (raw) {
       const dati = JSON.parse(raw);
-      return { ...statoVuoto(), ...dati, fatti: dati.fatti ?? {}, saltati: dati.saltati ?? [] };
+      return { ...statoVuoto(), ...dati, fatti: dati.fatti ?? {}, saltati: dati.saltati ?? [], modifiche: dati.modifiche ?? {} };
     }
   } catch {
     app.storageOk = false;
@@ -111,7 +112,8 @@ function caricaLocale() {
   return statoVuoto();
 }
 
-function salvaLocale() {
+function salvaLocale({ daSync = false } = {}) {
+  if (!daSync) app.sync?.programma();
   try {
     localStorage.setItem(CHIAVE, JSON.stringify(app.locale));
     app.storageOk = true;
@@ -132,9 +134,16 @@ function fatto(id) {
   return !!app.perId.get(id)?.fattoIniziale;
 }
 
+/** Segna l'ora di una modifica, per unire correttamente i dati di più dispositivi. */
+function segna(chiave) {
+  app.locale.modifiche ??= {};
+  app.locale.modifiche[chiave] = Date.now();
+}
+
 function impostaFatto(id, valore) {
   const b = app.perId.get(id);
   if (!b) return;
+  segna(`f:${id}`);
   if (valore) {
     app.locale.fatti[id] = app.locale.fatti[id] || app.oggi;
   } else if (b.fattoIniziale) {
@@ -201,6 +210,7 @@ function ricalcola(da) {
 
   app.locale.snapshot = {
     hash: app.hash,
+    saltati: [...app.locale.saltati].sort(),
     da,
     calcolatoIl: new Date().toISOString(),
     assegnazioni: { ...tenuti, ...assegnazioni },
@@ -907,7 +917,9 @@ function renderPiede() {
     ? new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(calcolato)
     : '—';
   $('#piede').innerHTML = `
-    <p>Piano calcolato il ${esc(quando)}. I progressi sono salvati in questo browser: per vederli su un altro dispositivo usa <button class="link-btn" type="button" data-azione="apri-impostazioni">esporta e importa</button>.</p>`;
+    <p>Piano calcolato il ${esc(quando)}. ${app.sync?.info().email
+    ? `I progressi si sincronizzano con il tuo account (${esc(app.sync.info().email)}).`
+    : `I progressi sono salvati in questo browser: per vederli anche su un altro dispositivo <button class="link-btn" type="button" data-azione="apri-impostazioni">accedi o esporta</button>.`}</p>`;
 }
 
 function renderTutto() {
@@ -984,6 +996,51 @@ function apriGiorno(data) {
   apriDialogo($('#dialogo-giorno'));
 }
 
+function htmlSync() {
+  const sync = app.sync;
+  if (!sync) {
+    return `
+    <section class="imp">
+      <h3>Sincronizzazione</h3>
+      <p class="imp__testo">Non ancora configurata: manca l'indirizzo del database Neon in <code>piano.json</code>.</p>
+    </section>`;
+  }
+  const i = sync.info();
+  const ultima = i.ultima
+    ? new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit' }).format(i.ultima) : null;
+  let corpo;
+  if (i.stato === 'caricamento') {
+    corpo = '<p class="imp__testo">Collegamento a Neon…</p>';
+  } else if (i.stato === 'collegato' || i.stato === 'in-corso' || (i.stato === 'errore' && i.email)) {
+    corpo = `
+      <p class="imp__testo">Collegato come <strong>${esc(i.email ?? '')}</strong>. ${i.stato === 'in-corso' ? 'Sincronizzazione in corso…' : ultima ? `Ultima sincronizzazione alle ${esc(ultima)}.` : ''}</p>
+      ${i.stato === 'errore' ? `<p class="imp__testo imp__errore">${esc(i.errore)}</p>` : ''}
+      <div class="azioni">
+        <button class="btn btn--secondario" type="button" data-azione="sync-ora">${ICONE.ricalcola}<span>Sincronizza ora</span></button>
+        <button class="btn btn--secondario" type="button" data-azione="sync-esci">Esci</button>
+      </div>`;
+  } else {
+    corpo = `
+      <p class="imp__testo">Accedi con lo stesso account su telefono e computer: spunte e giorni saltati restano allineati da soli.</p>
+      ${i.stato === 'errore' ? `<p class="imp__testo imp__errore">${esc(i.errore)}</p>` : ''}
+      <form class="accesso" data-form="sync" autocomplete="on">
+        <label class="campo"><span class="campo__etichetta">Email</span>
+          <input type="email" name="email" autocomplete="username" required inputmode="email"></label>
+        <label class="campo"><span class="campo__etichetta">Password</span>
+          <input type="password" name="password" autocomplete="current-password" required minlength="8"></label>
+        <div class="azioni">
+          <button class="btn btn--primario" type="submit" data-modo="accedi">Accedi</button>
+          <button class="btn btn--secondario" type="submit" data-modo="registrati">Crea account</button>
+        </div>
+      </form>`;
+  }
+  return `
+    <section class="imp" id="imp-sync">
+      <h3>Sincronizzazione</h3>
+      ${corpo}
+    </section>`;
+}
+
 function renderImpostazioni() {
   const tema = app.locale.tema;
   const saltati = [...app.locale.saltati].sort();
@@ -998,9 +1055,13 @@ function renderImpostazioni() {
       </div>
     </section>
 
+    ${htmlSync()}
+
     <section class="imp">
       <h3>Progressi su più dispositivi</h3>
-      <p class="imp__testo">Le spunte e i giorni saltati restano solo in questo browser. Per portarli su un altro dispositivo, esportali qui e importali là: l'importazione <strong>unisce</strong> i progressi, non cancella niente.</p>
+      <p class="imp__testo">${app.sync?.info().stato === 'collegato' || app.sync?.info().stato === 'in-corso'
+    ? 'Con la sincronizzazione attiva non serve, ma puoi comunque salvare una copia dei progressi.'
+    : 'Senza sincronizzazione le spunte e i giorni saltati restano solo in questo browser. Per portarli su un altro dispositivo, esportali qui e importali là: l\'importazione <strong>unisce</strong> i progressi.'}</p>
       <div class="azioni azioni--griglia">
         <button class="btn btn--secondario" type="button" data-azione="esporta-file">${ICONE.scarica}<span>Scarica file</span></button>
         <button class="btn btn--secondario" type="button" data-azione="copia-codice">${ICONE.copia}<span>Copia codice</span></button>
@@ -1093,45 +1154,52 @@ function importa(testo) {
   if (dati?.app !== 'piano-studi' || typeof dati.fatti !== 'object') throw new Error('Questo non sembra un file di progressi del piano.');
 
   const prima = copiaStato();
-  let nuovi = 0;
+  const primaFatti = Object.values(app.locale.fatti).filter(Boolean).length;
+  const primaSaltati = app.locale.saltati.length;
+  // Un'importazione manuale aggiunge e non toglie mai: le spunte e i giorni
+  // saltati del file valgono anche se qui erano stati tolti più di recente.
+  const unito = unisciStati(app.locale, dati);
+  const adesso = Date.now();
   for (const [id, v] of Object.entries(dati.fatti ?? {})) {
-    const attuale = app.locale.fatti[id];
-    if (v && !attuale) { app.locale.fatti[id] = v; nuovi++; }
-    else if (v && typeof attuale === 'string' && typeof v === 'string' && v < attuale) app.locale.fatti[id] = v;
-    else if (v === false && attuale === undefined) app.locale.fatti[id] = false;
+    if (v && !unito.fatti[id]) { unito.fatti[id] = v; unito.modifiche[`f:${id}`] = adesso; }
   }
-  const saltatiIn = Array.isArray(dati.saltati)
-    ? dati.saltati.filter((d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) : [];
-  const saltatiQui = [...app.locale.saltati];
-  const saltati = new Set([...saltatiQui, ...saltatiIn]);
-  const nuoviSaltati = saltati.size - saltatiQui.length;
-  app.locale.saltati = [...saltati].sort();
-
-  // Si tiene il calendario più recente, se riguarda lo stesso piano.
-  const snapIn = dati.snapshot;
-  const snapQui = app.locale.snapshot;
-  let pianoImportato = false;
-  if (snapIn?.hash === app.hash && snapIn.assegnazioni
-    && (!snapQui || snapQui.hash !== app.hash || snapIn.calcolatoIl > snapQui.calcolatoIl)) {
-    app.locale.snapshot = snapIn;
-    pianoImportato = true;
-    salvaLocale();
-    indicizza();
+  for (const d of Array.isArray(dati.saltati) ? dati.saltati : []) {
+    if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !unito.saltati.includes(d)) {
+      unito.saltati.push(d);
+      unito.modifiche[`s:${d}`] = adesso;
+    }
   }
-  // Il piano scelto deve rispettare tutti i giorni saltati, di entrambi i dispositivi.
-  const saltatiDelPiano = new Set(pianoImportato ? saltatiIn : saltatiQui);
-  const mancano = app.locale.saltati.some((d) => !saltatiDelPiano.has(d));
-  if (nuoviSaltati > 0 || mancano || app.locale.snapshot?.hash !== app.hash) {
-    ricalcola(app.oggi);
-  } else {
-    salvaLocale();
-  }
-  aggiornaDisponibilita();
-  renderTutto();
+  unito.saltati.sort();
+  applicaUnito(unito);
+  const nuovi = Math.max(0, Object.values(app.locale.fatti).filter(Boolean).length - primaFatti);
+  const nuoviSaltati = Math.max(0, app.locale.saltati.length - primaSaltati);
   toast(`Importato: ${nuovi} ${nuovi === 1 ? 'nuova spunta' : 'nuove spunte'}${nuoviSaltati ? `, ${nuoviSaltati} giorni saltati` : ''}.`, {
     azione: 'Annulla',
     onAzione: () => ripristinaStato(prima, 'Importazione annullata.'),
   });
+}
+
+/**
+ * Carica uno stato unito (da un file importato o dalla sincronizzazione).
+ * Se il calendario scelto non rispetta tutti i giorni saltati, o è di una
+ * versione diversa del piano, si ricalcola da oggi.
+ */
+function applicaUnito(unito, { daSync = false } = {}) {
+  app.locale = { ...app.locale, ...unito };
+  const snap = app.locale.snapshot;
+  const saltatiSnap = snap?.saltati ?? null;
+  const stessiSaltati = saltatiSnap
+    && saltatiSnap.length === app.locale.saltati.length
+    && saltatiSnap.every((d) => app.locale.saltati.includes(d));
+  aggiornaDisponibilita();
+  if (!snap || snap.hash !== app.hash || !stessiSaltati) {
+    ricalcola(maxISO(app.inizio, app.oggi));
+  } else {
+    indicizza();
+  }
+  salvaLocale({ daSync });
+  renderTutto();
+  if ($('#dialogo-impostazioni').open) renderImpostazioni();
 }
 
 /* =========================================================================
@@ -1145,9 +1213,16 @@ function importa(testo) {
  */
 function ripristinaStato(prima, messaggio, { tieniSpunte = false } = {}) {
   const tema = app.locale.tema;
-  const fatti = app.locale.fatti;
-  app.locale = { ...prima, tema };
-  if (tieniSpunte) app.locale.fatti = fatti;
+  const ora = app.locale;
+  app.locale = { ...prima, tema, modifiche: { ...(ora.modifiche ?? {}) } };
+  if (tieniSpunte) app.locale.fatti = ora.fatti;
+  const adesso = Date.now();
+  for (const id of new Set([...Object.keys(ora.fatti), ...Object.keys(app.locale.fatti)])) {
+    if (ora.fatti[id] !== app.locale.fatti[id]) app.locale.modifiche[`f:${id}`] = adesso;
+  }
+  for (const d of new Set([...ora.saltati, ...app.locale.saltati])) {
+    if (ora.saltati.includes(d) !== app.locale.saltati.includes(d)) app.locale.modifiche[`s:${d}`] = adesso;
+  }
   salvaLocale();
   aggiornaDisponibilita();
   indicizza();
@@ -1159,6 +1234,7 @@ function ripristinaStato(prima, messaggio, { tieniSpunte = false } = {}) {
 function saltaGiorno(data) {
   const prima = copiaStato();
   if (!app.locale.saltati.includes(data)) app.locale.saltati.push(data);
+  segna(`s:${data}`);
   ricalcola(maxISO(data, app.oggi));
   renderTutto();
   const quale = data === app.oggi ? 'Oggi saltato' : `${dataLunga(data)} saltato`;
@@ -1171,6 +1247,7 @@ function saltaGiorno(data) {
 function ripristinaGiorno(data) {
   const prima = copiaStato();
   app.locale.saltati = app.locale.saltati.filter((d) => d !== data);
+  segna(`s:${data}`);
   ricalcola(maxISO(data, app.oggi));
   renderTutto();
   if ($('#dialogo-impostazioni').open) renderImpostazioni();
@@ -1298,10 +1375,22 @@ async function gestisciAzione(el, evento) {
       el.value = '';
       break;
     }
+    case 'sync-ora':
+      await app.sync?.sincronizza();
+      if (app.sync?.info().stato === 'collegato') toast('Sincronizzato.');
+      break;
+    case 'sync-esci':
+      await app.sync?.esci();
+      toast('Uscito: i progressi restano anche in questo browser.');
+      break;
     case 'azzera': {
       if (!confirm('Vuoi davvero cancellare tutte le spunte e i giorni saltati salvati in questo browser?')) break;
       const prima = copiaStato();
-      app.locale = { ...statoVuoto(), tema: app.locale.tema };
+      const adesso = Date.now();
+      const modifiche = { ...(app.locale.modifiche ?? {}) };
+      for (const id of Object.keys(app.locale.fatti)) modifiche[`f:${id}`] = adesso;
+      for (const d of app.locale.saltati) modifiche[`s:${d}`] = adesso;
+      app.locale = { ...statoVuoto(), tema: app.locale.tema, modifiche };
       ricalcola(maxISO(app.inizio, app.oggi));
       renderTutto();
       renderImpostazioni();
@@ -1355,6 +1444,24 @@ function collegaEventi() {
       }
     } else if (t.matches('[data-azione="importa-file"]')) {
       gestisciAzione(t, e);
+    }
+  });
+
+  document.addEventListener('submit', async (e) => {
+    const form = e.target.closest('form[data-form="sync"]');
+    if (!form) return;
+    e.preventDefault();
+    const modo = e.submitter?.dataset.modo ?? 'accedi';
+    const email = form.email.value.trim();
+    const password = form.password.value;
+    for (const b of form.querySelectorAll('button')) b.disabled = true;
+    try {
+      if (modo === 'registrati') await app.sync.registrati(email, password);
+      else await app.sync.accedi(email, password);
+      toast(app.sync.info().stato === 'collegato' ? 'Collegato: i progressi ora si sincronizzano.' : 'Account creato: controlla l\'email per confermarlo, poi accedi.');
+    } catch (err) {
+      toast(err.message || 'Accesso non riuscito.');
+      for (const b of form.querySelectorAll('button')) b.disabled = false;
     }
   });
 
@@ -1485,6 +1592,39 @@ function mostraErrore(msg) {
   for (const s of $$('.sezione')) s.hidden = true;
 }
 
+function avviaSync() {
+  const url = app.piano.sincronizzazione?.neonUrl;
+  if (!url) return;
+  app.sync = creaSync({
+    url,
+    carica: () => ({
+      fatti: app.locale.fatti,
+      saltati: app.locale.saltati,
+      modifiche: app.locale.modifiche ?? {},
+      snapshot: app.locale.snapshot,
+    }),
+    applica: (unito) => applicaUnito(unito, { daSync: true }),
+    avvisa: () => {
+      if ($('#dialogo-impostazioni').open) {
+        const box = $('#imp-sync');
+        // Non ridisegnare il modulo mentre si sta scrivendo.
+        const scrivendo = box?.contains(document.activeElement) && document.activeElement.matches('input');
+        if (!scrivendo) {
+          const corpo = $('#di-corpo');
+          const scroll = corpo.scrollTop;
+          renderImpostazioni();
+          corpo.scrollTop = scroll;
+        }
+      }
+      renderPiede();
+    },
+  });
+  app.sync.avvia();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') app.sync.sincronizza();
+  });
+}
+
 async function avvia() {
   leggiOggiForzato();
   app.locale = caricaLocale();
@@ -1534,6 +1674,8 @@ async function avvia() {
   $('#pagina').removeAttribute('aria-busy');
   document.documentElement.classList.add('pronto');
   if (aggiornato) toast('Il piano è stato aggiornato: sessioni ricalcolate da oggi.');
+
+  avviaSync();
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});
