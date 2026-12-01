@@ -522,30 +522,6 @@ function renderAvvisi() {
     avvisi.push(`<div class="avviso avviso--attenzione">${ICONE.avviso}<p>Questo browser non permette di salvare i progressi (forse sei in navigazione privata). Le spunte andranno perse alla chiusura.</p></div>`);
   }
 
-  // Contano solo le materie con un appello ancora davanti: dopo l'ultimo esame non ha senso avvisare.
-  const nonPian = (app.locale.snapshot?.nonPianificati ?? [])
-    .filter((id) => app.perId.has(id) && materiaAperta(app.perId.get(id).materia));
-  if (nonPian.length && app.oggi < app.fine) {
-    const perMateria = new Map();
-    for (const id of nonPian) {
-      const b = app.perId.get(id);
-      perMateria.set(b.materia, (perMateria.get(b.materia) ?? 0) + b.durata);
-    }
-    const righe = [...perMateria].map(([mid, min]) => {
-      const m = app.materie.get(mid);
-      const appelli = appelliDi(m);
-      const esame = appelli.at(-1);
-      const quale = appelli.length > 1 ? `dell'ultimo appello (${dataCorta(esame)})` : `dell'esame (${esame ? dataCorta(esame) : ''})`;
-      const motivo = esame ? `non entrano prima ${quale}` : 'da pianificare: manca la data dell\'esame';
-      return `<li><span class="pallino" style="--c:${esc(m.colore)}"></span><span><strong>${esc(m.nomeBreve ?? m.nome)}</strong>: ${fmtDurata(min)} di lavoro ${motivo}.</span></li>`;
-    });
-    const b = bilancio();
-    const sintesi = b.mancano > 0
-      ? `<p>Restano <strong>${fmtDurata(b.lavoro)}</strong> di studio e hai <strong>${fmtDurata(b.ore)}</strong> fino all'ultimo esame: mancano circa <strong>${fmtDurata(b.mancano)}</strong>.</p>`
-      : '<p>Le ore in totale basterebbero, ma alcune sessioni non trovano posto prima del loro esame.</p>';
-    avvisi.push(`<div class="avviso avviso--attenzione">${ICONE.avviso}<div><p><strong>Il tempo non basta per tutto.</strong></p>${sintesi}<p class="avviso__nota">Per ora restano fuori dal calendario:</p><ul class="avviso__lista">${righe.join('')}</ul><p class="avviso__nota">Aggiungi ore o libera qualche giorno; se una parte del programma la sai già, toglierla dal piano alleggerisce il carico.</p></div></div>`);
-  }
-
   const html = avvisi.join('');
   if (box.dataset.html !== html) {
     box.innerHTML = html;
@@ -559,35 +535,6 @@ function prossimoAppello(m) {
   const k = appelli.findIndex((d) => d >= app.oggi);
   return k >= 0 ? { data: appelli[k], n: k + 1, tot: appelli.length, dopo: appelli.slice(k + 1) }
     : { data: appelli.at(-1), n: appelli.length, tot: appelli.length, dopo: [] };
-}
-
-/**
- * Bilancio complessivo da oggi all'ultimo appello: minuti di studio ancora da
- * fare (sessioni future, rimaste indietro o fuori dal calendario) contro i
- * minuti disponibili. Scende esattamente di quanto si segna come fatto.
- */
-/** Vero se la materia ha ancora un appello da oggi in poi (o non ha ancora una data). */
-function materiaAperta(id) {
-  const m = app.materie.get(id);
-  if (!m) return false;
-  const ultimo = appelliDi(m).at(-1);
-  return !ultimo || ultimo >= app.oggi; // senza data d'esame resta aperta (e va segnalata)
-}
-
-function bilancio() {
-  const ass = app.locale.snapshot?.assegnazioni ?? {};
-  const fuori = new Set(app.locale.snapshot?.nonPianificati ?? []);
-  let lavoro = 0;
-  for (const b of app.blocchi) {
-    if (b.fattoIniziale || !materiaAperta(b.materia) || b.fase === 'preappello') continue;
-    const d = ass[b.id];
-    if (d && d < app.oggi) continue; // ore passate (spuntate): già fatte
-    if (d && app.locale.ore?.[`${d}|${b.materia}`]) continue; // spuntate oggi
-    if (d || fuori.has(b.id)) lavoro += b.durata;
-  }
-  let ore = 0;
-  for (let d = maxISO(app.oggi, app.inizio); d < app.fine; d = addDays(d, 1)) ore += app.disponibilita(d).minuti;
-  return { lavoro, ore, mancano: Math.max(0, lavoro - ore) };
 }
 
 function renderEsami() {
