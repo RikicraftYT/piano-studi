@@ -3,14 +3,17 @@
    ========================================================================= */
 
 :root {
-  --bg: #fafaf9;
-  --superficie: #ffffff;
-  --superficie-2: #f3f3f1;
-  --bordo: #e8e6e3;
-  --bordo-forte: #d5d2cd;
-  --testo: #1c1b19;
-  --testo-2: #5c5954;
-  --testo-3: #77736d;
+  /* Carta calda e inchiostro, come nei quiz */
+  --bg: #f4f0e8;
+  --superficie: #fdfbf6;
+  --superficie-2: #f2ede3;
+  --bordo: #e2dacb;
+  --bordo-forte: #cfc5b2;
+  --testo: #1b2433;
+  --testo-2: #4f5869;
+  --testo-3: #66707f;
+  --ottone: #94641a;
+  --quadretti: rgb(27 36 51 / 0.045);
   --attenzione: #b45309;
   --attenzione-bg: #fdf6ec;
   --pericolo: #c0392b;
@@ -20,20 +23,24 @@
   --raggio-s: 11px;
   --forte: 600;
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --serif: "Newsreader", "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
   --tratteggio: repeating-linear-gradient(135deg, transparent 0 5px, var(--bordo) 5px 6px);
 
   color-scheme: light;
 }
 
 :root[data-theme="dark"] {
-  --bg: #141414;
-  --superficie: #1b1b1b;
-  --superficie-2: #242424;
-  --bordo: #2b2b2b;
-  --bordo-forte: #3b3b3b;
-  --testo: #ecebe8;
-  --testo-2: #a8a5a0;
-  --testo-3: #8a8781;
+  --bg: #0e1420;
+  --superficie: #151d2b;
+  --superficie-2: #1c2535;
+  --bordo: #273146;
+  --bordo-forte: #354157;
+  --testo: #e6ecf5;
+  --testo-2: #a7b2c4;
+  --testo-3: #8e9bb0;
+  --ottone: #e0b25c;
+  --quadretti: rgb(230 236 245 / 0.035);
   --attenzione: #f0a256;
   --attenzione-bg: #231b12;
   --pericolo: #f07b6c;
@@ -43,14 +50,16 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #141414;
-    --superficie: #1b1b1b;
-    --superficie-2: #242424;
-    --bordo: #2b2b2b;
-    --bordo-forte: #3b3b3b;
-    --testo: #ecebe8;
-    --testo-2: #a8a5a0;
-    --testo-3: #8a8781;
+    --bg: #0e1420;
+    --superficie: #151d2b;
+    --superficie-2: #1c2535;
+    --bordo: #273146;
+    --bordo-forte: #354157;
+    --testo: #e6ecf5;
+    --testo-2: #a7b2c4;
+    --testo-3: #8e9bb0;
+    --ottone: #e0b25c;
+    --quadretti: rgb(230 236 245 / 0.035);
     --attenzione: #f0a256;
     --attenzione-bg: #231b12;
     --pericolo: #f07b6c;
@@ -1722,3 +1731,122 @@ button.c:hover { border-color: var(--bordo-forte); }
 .sessione__input:disabled + .sessione__etichetta { cursor: default; }
 .sessione__input:disabled + .sessione__etichetta:hover { border-color: var(--bordo); }
 .quota__aiuto { text-align: left; }
+
+/* =========================================================================
+   Fusione con lo stile dei quiz: carta a quadretti, titoli con grazie,
+   etichette in monospazio color ottone. Vale per il piano e per i quiz.
+   ========================================================================= */
+
+body {
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(var(--quadretti) 1px, transparent 1px),
+    linear-gradient(90deg, var(--quadretti) 1px, transparent 1px);
+  background-size: 32px 32px;
+  background-position: -1px -1px;
+  background-attachment: fixed;
+}
+
+.testata__data,
+.dettaglio__testa h3,
+.mese__titolo,
+.fase__titolo,
+.foglio__testa h2,
+.esame__num,
+.esame__parola,
+.mat__nome,
+.met__nome,
+.quota .sessione__titolo,
+.giorno-esame strong {
+  font-family: var(--serif);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.testata__data { font-size: 30px; }
+.esame__num { font-size: 40px; }
+.esame__parola { font-size: 28px; }
+.mese__titolo { font-size: 18px; }
+.fase__titolo { font-size: 18px; }
+.dettaglio__testa h3 { font-size: 20px; }
+.foglio__testa h2 { font-size: 22px; }
+.mat__nome, .met__nome { font-size: 19px; }
+.quota .sessione__titolo { font-size: 19px; }
+.giorno-esame strong { font-size: 18px; }
+
+.testata__sopra,
+.sezione__testa h2,
+.imp h3,
+.consigli__titolo,
+.argomenti__parte,
+.fase__periodo {
+  font-family: var(--mono);
+  letter-spacing: 0.08em;
+}
+.testata__sopra,
+.sezione__testa h2,
+.imp h3,
+.consigli__titolo,
+.argomenti__parte {
+  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ottone);
+}
+.fase__periodo { font-size: 12px; }
+.quota__ore, .sezione__nota, .mat__conto { font-family: var(--mono); font-weight: 400; }
+
+@media (min-width: 900px) {
+  .testata__data { font-size: 36px; }
+}
+
+/* Schede Piano / Quiz */
+.barra-schede {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 8px max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+}
+@media (min-width: 900px) {
+  .barra-schede { padding-left: 32px; padding-right: 32px; }
+}
+.schede {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--bordo);
+  border-radius: 12px;
+  background: var(--superficie-2);
+}
+.schede a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  min-width: 84px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: var(--testo-2);
+  font-size: 14px;
+  text-decoration: none;
+}
+.schede a[aria-current="page"] {
+  border-color: var(--bordo);
+  background: var(--superficie);
+  color: var(--testo);
+  font-weight: var(--forte);
+}
+.schede a:hover { color: var(--testo); }
+
+/* Collegamento ai quiz dall'Avanzamento */
+.mat__quiz {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  margin: 0 14px 10px;
+  color: var(--c-testo);
+  font-size: 14px;
+  font-weight: var(--forte);
+  text-decoration: none;
+}
+.mat__quiz:hover { text-decoration: underline; text-underline-offset: 3px; }

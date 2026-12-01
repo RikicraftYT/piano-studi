@@ -28,11 +28,12 @@ Ogni materia ha un colore fisso, usato ovunque nella pagina.
 - **Calendario completo** — tutti i giorni fino all'ultimo esame, con giorni di studio, di ripasso, liberi e non disponibili.
 - **Piano che si adatta** — ogni mattina il lavoro che resta viene ridistribuito sui giorni successivi rispettando le date degli esami, le ore disponibili e i giorni in cui non si può studiare. Si possono anche saltare giorni in anticipo, e ogni modifica si può annullare.
 - **Più dispositivi** — accedendo con un account, ore, avanzamento e giorni saltati restano allineati tra telefono e computer (database Neon). In alternativa i progressi si possono esportare e importare con un file o un codice.
+- **Quiz** — migliaia di domande a risposta multipla per tutte le materie, divise per argomento e difficoltà, con formule, esercizi numerici che cambiano a ogni quiz e spiegazioni dopo la consegna.
 - **Come studiare** — le fasi della sessione e un metodo per ogni materia, ricavato dal materiale del corso.
 - **Tema chiaro e scuro**, automatico o a scelta.
 
 ## Come è fatto
 
-Un sito statico in HTML, CSS e JavaScript, senza framework. Il piano (materie, esami, argomenti, ore disponibili) sta in un unico file di dati separato dalla logica; le sessioni giorno per giorno vengono calcolate a partire da quei dati.
+Un sito statico in HTML, CSS e JavaScript, senza framework. Le formule dei quiz sono composte con KaTeX. Il piano (materie, esami, argomenti, ore disponibili) sta in un unico file di dati separato dalla logica; le sessioni giorno per giorno vengono calcolate a partire da quei dati.
 
 Senza account i progressi restano solo nel browser. Con l'account vengono salvati su un database Neon, protetto in modo che ogni utente veda solo i propri dati.

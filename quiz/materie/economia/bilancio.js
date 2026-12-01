@@ -1,0 +1,343 @@
+registerTopic("bilancio", {
+  name: "Stato Patrimoniale e Conto Economico",
+  blurb: "L1 · Il bilancio civilistico: documenti e principi, competenza, ratei e risconti, schema dello SP (art. 2424) e del CE (art. 2425), nota integrativa e limiti degli schemi",
+  questions: (() => {
+    const pick = G.pick, int = G.int;
+    const t = EURO.t, m = EURO.m;
+    const opt = (x) => EURO.opt(x);
+    const mc = (c, cands) => G.mc(c, cands, opt);
+    const MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
+    return [
+      /* ---------- documenti e principi ---------- */
+      ["F", r`Secondo l'art. 2423 c.c., da quali documenti è composto il bilancio d'esercizio?`,
+        r`Stato Patrimoniale, Conto Economico, Rendiconto finanziario e Nota integrativa`, [r`Stato Patrimoniale, Conto Economico e Relazione sulla gestione`, r`solo Stato Patrimoniale e Conto Economico`, r`Libro giornale, libro mastro e inventario`],
+        r`La Relazione sulla gestione (art. 2428) accompagna il bilancio ma non ne fa parte. Il Rendiconto finanziario è obbligatorio dal 2016, salvo bilancio abbreviato e microimprese.`],
+      ["F", r`Che cosa rappresenta lo Stato Patrimoniale (art. 2424)?`,
+        r`attività, passività e patrimonio netto alla fine dell'esercizio`, [r`come si è formato il risultato dell'esercizio`, r`i flussi di cassa dell'anno`, r`i criteri di valutazione adottati`],
+        r`Lo SP è una fotografia a una data: uno "stock".`],
+      ["F", r`Che cosa rappresenta il Conto Economico (art. 2425)?`,
+        r`come si è formato il risultato dell'esercizio (ricavi e costi del periodo)`, [r`il patrimonio dell'impresa al 31/12`, r`l'elenco dei soci`, r`le entrate e uscite di cassa`],
+        r`Il CE è un "flusso": misura ciò che è successo tra il 1/1 e il 31/12.`],
+      ["M", r`Che cosa contiene il Rendiconto finanziario (art. 2425-ter)?`,
+        r`i flussi di cassa dell'esercizio, distinti per area`, [r`i criteri di valutazione delle voci`, r`l'elenco delle partecipazioni`, r`i costi classificati per destinazione`],
+        r`È obbligatorio per tutte le società, salvo bilancio abbreviato e microimprese.`],
+      ["M", r`Qual è la funzione principale della Nota integrativa (art. 2427)?`,
+        r`dettagliare le voci e descrivere i criteri di valutazione, cioè la chiave per leggere i numeri`, [r`sostituire il Conto Economico per le piccole imprese`, r`riportare i flussi di cassa`, r`presentare il budget dell'anno successivo`],
+        r`Contiene per esempio i movimenti delle immobilizzazioni, le variazioni delle voci, i debiti oltre 5 anni, l'elenco di controllate e collegate, i dipendenti per categoria.`],
+      ["M", r`La Relazione sulla gestione (art. 2428):`,
+        r`accompagna il bilancio, ma non è uno dei documenti che lo compongono`, [r`è il quarto documento obbligatorio del bilancio`, r`sostituisce la Nota integrativa`, r`è il nome alternativo del Rendiconto finanziario`],
+        r`Il bilancio è SP, CE, Rendiconto finanziario e Nota integrativa.`],
+      ["F", r`Che cosa chiede la clausola generale dell'art. 2423 c.c.?`,
+        r`chiarezza e rappresentazione veritiera e corretta di patrimonio, situazione finanziaria e risultato economico`, [r`che l'utile sia sempre positivo`, r`che il bilancio sia redatto secondo gli IFRS`, r`che i costi siano classificati per destinazione`],
+        r`È il criterio guida: le regole di dettaglio servono a realizzarla.`],
+      ["M", r`Che cosa prevede il principio di prudenza?`,
+        r`si iscrivono solo gli utili realizzati, mentre dei rischi e delle perdite si tiene conto anche se conosciuti dopo la chiusura`, [r`si iscrivono anche gli utili probabili`, r`si ignorano i rischi non ancora manifestati`, r`si valutano le attività al valore di mercato più alto`],
+        r`È un'asimmetria voluta: i ricavi devono essere certi, i rischi vanno considerati appena noti.`],
+      ["M", r`Che cosa prevede il principio di continuità aziendale?`,
+        r`le voci si valutano come se l'attività dell'impresa debba proseguire`, [r`le voci si valutano al valore di liquidazione`, r`i criteri di valutazione non si possono mai cambiare`, r`l'esercizio dura sempre 12 mesi`],
+        r`Se l'impresa è destinata a chiudere, i criteri cambiano.`],
+      ["M", r`Che cosa prevede il principio della prevalenza della sostanza?`,
+        r`conta la sostanza economica dell'operazione, non la sua forma giuridica`, [r`conta solo la forma del contratto`, r`si iscrivono solo le attività materiali`, r`si privilegiano le voci di importo più elevato`],
+        r`Esempio tipico: un leasing finanziario è nella sostanza un acquisto a rate.`],
+      ["F", r`Che cosa prevede il principio di competenza?`,
+        r`costi e ricavi si attribuiscono all'esercizio a cui si riferiscono, indipendentemente da incassi e pagamenti`, [r`costi e ricavi si registrano quando si paga o si incassa`, r`si registrano solo i costi certi`, r`i ricavi si registrano alla firma del contratto`],
+        r`Competenza diversa da cassa: un costo appartiene all'esercizio in cui si consuma la risorsa.`],
+      ["M", r`Che cosa prevede il principio di costanza?`,
+        r`i criteri di valutazione restano stabili negli anni`, [r`l'utile deve essere costante negli anni`, r`le quote di ammortamento devono essere tutte uguali`, r`il capitale sociale non può cambiare`],
+        r`Serve a rendere confrontabili i bilanci di anni diversi; per esempio il metodo di ammortamento non si cambia per "aggiustare" l'utile.`],
+      ["M", r`Che cosa prevede il principio di valutazione separata?`,
+        r`elementi diversi compresi in una stessa voce si valutano ciascuno per conto proprio`, [r`attivo e passivo si valutano con criteri diversi`, r`ogni voce si valuta separatamente dall'anno precedente`, r`le imposte si valutano separatamente dall'utile`],
+        r`Evita che plusvalori di alcuni elementi compensino perdite di altri.`],
+      ["M", r`Che relazione c'è tra Stato Patrimoniale e Conto Economico?`,
+        r`lo SP è uno stock a una data, il CE un flusso di un periodo: l'utile del CE fa crescere il patrimonio netto dello SP`, [r`sono due modi diversi di presentare gli stessi numeri`, r`il CE è uno stock, lo SP un flusso`, r`non c'è alcun collegamento`],
+        r`SP al 1/1 + risultato del CE = (parte del) SP al 31/12; l'utile va nella voce A.IX del passivo.`],
+      ["F", r`In quale voce dello SP confluisce l'utile dell'esercizio?`,
+        r`nel patrimonio netto, voce A.IX del passivo`, [r`nell'attivo circolante, voce C.IV`, r`nei fondi per rischi, voce B del passivo`, r`nei ratei e risconti attivi`],
+        r`L'utile aumenta il patrimonio netto: è una fonte interna.`],
+
+      /* ---------- competenza, ratei e risconti ---------- */
+      ["M", r`Quando un ricavo è di competenza dell'esercizio?`,
+        r`quando il bene è consegnato o il servizio è reso (per le commesse pluriennali: lavori in corso)`, [r`quando si incassa`, r`quando si firma l'ordine`, r`quando si emette il preventivo`],
+        r`Conta il momento in cui la prestazione è eseguita, non quello del pagamento.`],
+      ["M", r`Quando un costo è di competenza dell'esercizio?`,
+        r`se è correlato ai ricavi dell'esercizio o se la sua utilità si esaurisce nell'esercizio`, [r`quando viene pagato`, r`quando arriva la fattura, sempre`, r`solo se supera una certa soglia di importo`],
+        r`È il principio di correlazione tra costi e ricavi.`],
+      ["M", r`A che cosa servono ratei e risconti?`,
+        r`a ripartire tra più esercizi costi e ricavi comuni a più periodi, secondo la competenza`, [r`a registrare i crediti verso i soci`, r`a rilevare le imposte anticipate`, r`a calcolare gli ammortamenti`],
+        r`Nello SP: ratei e risconti attivi (voce D dell'attivo) e passivi (voce E del passivo).`],
+      ["M", r`Il 1° ottobre un'impresa paga 12.000 € di premio assicurativo annuo. Al 31/12, come si rappresenta in bilancio?`,
+        r`3.000 € di costo nel CE (B7) e 9.000 € di risconto attivo nello SP (voce D)`, [r`12.000 € di costo nel CE`, r`9.000 € di costo nel CE e 3.000 € di risconto attivo`, r`3.000 € di costo e 9.000 € di rateo passivo`],
+        r`Competenza: $12.000\times3/12=3.000$ €. La parte non ancora goduta ($12.000\times9/12=9.000$ €) è un costo rinviato all'anno dopo.`],
+      ["D", r`Il 1° aprile un'impresa ottiene un finanziamento di 100.000 € al 6% annuo, con interessi pagati in un'unica rata il 31 marzo dell'anno dopo. Come si rilevano gli interessi al 31/12?`,
+        r`4.500 € in C17 nel CE e un rateo passivo di 4.500 € (voce E del passivo)`, [r`nessun importo, perché non sono ancora pagati`, r`6.000 € in C17 e un debito di 6.000 €`, r`4.500 € come risconto attivo`],
+        r`$100.000\times6\%\times9/12=4.500$ € di costo maturato ma non ancora pagato: rateo passivo.`],
+      ["M", r`Un pagamento anticipato di un costo che riguarda in parte l'anno successivo genera, a fine anno:`,
+        r`un risconto attivo per la quota non ancora di competenza`, [r`un rateo attivo`, r`un rateo passivo`, r`un fondo rischi`],
+        r`Risconto: la manifestazione numeraria è anticipata rispetto alla competenza; si "rinvia" la quota futura.`],
+
+      /* ---------- Stato Patrimoniale ---------- */
+      ["F", r`Secondo quale logica è costruito lo Stato Patrimoniale?`,
+        r`impieghi (attivo) e fonti (passivo): totale attivo = passività + patrimonio netto`, [r`ricavi e costi: totale ricavi = totale costi`, r`entrate e uscite di cassa`, r`beni materiali e immateriali`],
+        r`L'attivo dice come sono investite le risorse, il passivo da dove provengono (soci o terzi).`],
+      ["F", r`Quali sono le macro-voci dell'attivo dello SP civilistico?`,
+        r`A) Crediti verso soci, B) Immobilizzazioni, C) Attivo circolante, D) Ratei e risconti`, [r`A) Patrimonio netto, B) Fondi, C) TFR, D) Debiti, E) Ratei e risconti`, r`A) Valore della produzione, B) Costi della produzione`, r`A) Liquidità, B) Crediti, C) Rimanenze`],
+        r`L'attivo è classificato per destinazione.`],
+      ["F", r`Quali sono le macro-voci del passivo dello SP civilistico?`,
+        r`A) Patrimonio netto, B) Fondi per rischi e oneri, C) TFR, D) Debiti, E) Ratei e risconti`, [r`A) Crediti verso soci, B) Immobilizzazioni, C) Attivo circolante, D) Ratei e risconti`, r`A) Debiti a breve, B) Debiti a lungo, C) Capitale`, r`A) Capitale sociale, B) Utile, C) Imposte`],
+        r`Il passivo è classificato per natura della fonte.`],
+      ["M", r`Come si legge il codice di una voce come B.III.1.a)?`,
+        r`lettera maiuscola (1° livello), numero romano (2°), numero arabo (3°), lettera minuscola (4°)`, [r`numero romano (1° livello), lettera maiuscola (2°), lettera minuscola (3°), numero arabo (4°)`, r`è un codice libero scelto dall'impresa`, r`indica la data di registrazione`],
+        r`B) Immobilizzazioni, B.III Finanziarie, B.III.1 Partecipazioni, B.III.1.a) in imprese controllate.`],
+      ["M", r`Secondo l'art. 2423-ter, quali livelli dello schema di SP si possono modificare?`,
+        r`i livelli 3 e 4 (si possono suddividere, raggruppare o adattare); i livelli 1 e 2 sono immodificabili`, [r`tutti i livelli`, r`nessun livello`, r`solo il livello 1`],
+        r`Inoltre per ogni voce va indicato l'importo dell'anno precedente.`],
+      ["F", r`Che cosa sono le immobilizzazioni?`,
+        r`elementi dell'attivo con destinazione originaria pluriennale: restano in azienda per più esercizi`, [r`beni destinati alla vendita entro l'anno`, r`debiti a lungo termine`, r`la liquidità vincolata`],
+        r`Si dividono in immateriali (B.I), materiali (B.II) e finanziarie (B.III).`],
+      ["M", r`Quale di queste voci appartiene alle immobilizzazioni immateriali (B.I)?`,
+        r`brevetti e diritti di utilizzazione delle opere dell'ingegno`, [r`impianti e macchinario`, r`partecipazioni in imprese controllate`, r`materie prime`],
+        r`B.I comprende: costi di impianto e ampliamento, costi di sviluppo, brevetti, concessioni/licenze/marchi, avviamento, immobilizzazioni in corso, altre.`],
+      ["M", r`Quale di queste voci appartiene alle immobilizzazioni materiali (B.II)?`,
+        r`attrezzature industriali e commerciali`, [r`avviamento`, r`crediti finanziari a lungo termine`, r`prodotti finiti`],
+        r`B.II: terreni e fabbricati, impianti e macchinario, attrezzature, altri beni, immobilizzazioni in corso e acconti.`],
+      ["M", r`Quale di queste voci appartiene alle immobilizzazioni finanziarie (B.III)?`,
+        r`partecipazioni in imprese controllate o collegate`, [r`depositi bancari`, r`brevetti`, r`lavori in corso su ordinazione`],
+        r`B.III: partecipazioni, crediti finanziari, altri titoli, strumenti finanziari derivati attivi.`],
+      ["M", r`Una camera termovuoto per test satellitari, acquistata da un'impresa aerospaziale, va iscritta in:`,
+        r`B.II.2 Impianti e macchinario`, [r`B.I.3 Brevetti`, r`C.I.1 Materie prime`, r`B.III.1 Partecipazioni`],
+        r`È un bene fisico usato per più esercizi.`],
+      ["M", r`Il brevetto su un ugello di un motore a razzo va iscritto in:`,
+        r`B.I.3 Diritti di brevetto industriale`, [r`B.II.2 Impianti e macchinario`, r`C.II Crediti`, r`A) Crediti verso soci`],
+        r`È un'immobilizzazione immateriale: senza consistenza fisica, utilità pluriennale.`],
+      ["M", r`La quota di un'impresa in una joint venture di lanciatori va iscritta in:`,
+        r`B.III.1 Partecipazioni`, [r`B.I.4 Concessioni e licenze`, r`C.IV Disponibilità liquide`, r`D) Ratei e risconti`],
+        r`È un investimento finanziario durevole.`],
+      ["F", r`Quale voce compare per prima nell'attivo dello SP?`,
+        r`A) Crediti verso soci per versamenti ancora dovuti`, [r`B) Immobilizzazioni`, r`C.IV Disponibilità liquide`, r`A) Patrimonio netto`],
+        r`Sono i conferimenti promessi dai soci e non ancora versati.`],
+      ["M", r`Che cosa comprende l'attivo circolante (voce C)?`,
+        r`rimanenze, crediti, attività finanziarie non immobilizzate e disponibilità liquide`, [r`immobilizzazioni materiali e immateriali`, r`patrimonio netto e debiti`, r`ratei e risconti attivi`],
+        r`Attività destinate a essere impiegate nel breve periodo, anche se incassate oltre l'esercizio successivo.`],
+      ["M", r`Quali voci compongono le rimanenze (C.I)?`,
+        r`materie prime, prodotti in corso e semilavorati, lavori in corso su ordinazione, prodotti finiti e merci, acconti`, [r`crediti verso clienti e verso imprese del gruppo`, r`depositi bancari, assegni, denaro in cassa`, r`partecipazioni e titoli`],
+        r`I lavori in corso su ordinazione (C.I.3) riguardano le commesse pluriennali.`],
+      ["M", r`Che cosa comprendono le disponibilità liquide (C.IV)?`,
+        r`depositi bancari e postali, assegni, denaro e valori in cassa`, [r`crediti verso clienti`, r`titoli immobilizzati`, r`rimanenze di merci`],
+        r`Se il conto corrente è negativo (scoperto) diventa un debito verso banche (D.4 del passivo).`],
+      ["D", r`Un credito verso un cliente scade tra 18 mesi. Dove va iscritto?`,
+        r`in C.II (attivo circolante), indicando la quota esigibile oltre 12 mesi`, [r`in B.III (immobilizzazioni finanziarie), perché scade oltre l'anno`, r`in D) Ratei e risconti`, r`nel passivo, tra i debiti`],
+        r`Conta la destinazione, non la scadenza: un credito commerciale resta nell'attivo circolante.`],
+      ["M", r`Quale di queste è una voce del patrimonio netto?`,
+        r`riserva legale (A.IV)`, [r`fondo per imposte`, r`trattamento di fine rapporto`, r`debiti verso banche`],
+        r`Il PN comprende capitale, riserve (soprapprezzo, rivalutazione, legale, statutarie, altre...), utili portati a nuovo, utile dell'esercizio, riserva negativa per azioni proprie.`],
+      ["M", r`Che cosa sono i fondi per rischi e oneri (voce B del passivo)?`,
+        r`accantonamenti per perdite o debiti di esistenza certa o probabile, ma di importo o data incerti (es. quiescenza, imposte differite, derivati passivi)`, [r`riserve di utili disponibili per i soci`, r`debiti verso le banche`, r`la liquidità accantonata in banca`],
+        r`Sono passività stimate, distinte dai debiti (certi nell'importo).`],
+      ["M", r`Qual è la finalità del legislatore nel classificare i debiti (voce D del passivo)?`,
+        r`comunicare la natura del finanziamento (obbligazioni, banche, fornitori, ...), indicando a parte la quota esigibile oltre l'esercizio successivo`, [r`ordinare i debiti per scadenza`, r`separare i debiti in euro da quelli in valuta`, r`indicare solo i debiti verso i soci`],
+        r`D.1 Obbligazioni ... D.4 Verso banche ... D.7 Verso fornitori ... D.12 Tributari ... D.14 Altri.`],
+      ["D", r`Perché lo SP civilistico non permette di valutare subito la solvibilità dell'impresa?`,
+        r`perché l'attivo è classificato per destinazione e il passivo per natura: la classificazione non è finanziaria`, [r`perché non riporta la liquidità`, r`perché non distingue mai entro e oltre 12 mesi`, r`perché è redatto a valori di mercato`],
+        r`Per confrontare attività e passività a breve (indici di liquidità) serve riclassificarlo con criterio finanziario.`],
+      ["M", r`Nello SP di OrbitaTech (€/000) il patrimonio netto è 9.000 su un totale attivo di 21.000. Che quota dell'attivo è finanziata dai soci?`,
+        r`circa il 43%`, [r`circa il 23%`, r`circa il 57%`, r`circa il 70%`],
+        r`$9.000/21.000\approx0{,}43$. Il resto (57%) viene da terzi: fondi, TFR, debiti, ratei.`],
+
+      /* ---------- Conto Economico ---------- */
+      ["F", r`Che struttura ha il Conto Economico civilistico (art. 2425)?`,
+        r`schema scalare in forma verticale, "a valore e costi della produzione"`, [r`schema a sezioni contrapposte (dare e avere)`, r`schema per destinazione (costo del venduto)`, r`elenco libero dei costi`],
+        r`A (valore della produzione), B (costi della produzione), A–B, C (finanziari), D (rettifiche), imposte (20), utile (21).`],
+      ["F", r`Come si ottiene il risultato prima delle imposte nel CE civilistico?`,
+        r`$(A-B)\pm C\pm D$`, [r`$A+B+C+D$`, r`$A-B-20$`, r`$A1-B6$`],
+        r`Differenza tra valore e costi della produzione, più o meno proventi/oneri finanziari e rettifiche di valore finanziarie.`],
+      ["M", r`Esiste ancora la sezione E (proventi e oneri straordinari) nel CE civilistico?`,
+        r`no: è stata eliminata (dal 2016)`, [r`sì, per tutte le imprese`, r`sì, solo per le imprese aerospaziali`, r`sì, ma solo nella Nota integrativa`],
+        r`Oggi gli importi eccezionali si indicano nella Nota integrativa; plusvalenze in A5, minusvalenze in B14.`],
+      ["F", r`Che cosa comprende la voce A1 del CE?`,
+        r`ricavi delle vendite e delle prestazioni`, [r`variazione delle rimanenze di prodotti`, r`altri ricavi e proventi`, r`incrementi di immobilizzazioni per lavori interni`],
+        r`È il fatturato dell'attività.`],
+      ["M", r`Che cosa comprende la voce A4 "incrementi di immobilizzazioni per lavori interni"?`,
+        r`il costo di beni costruiti in casa e capitalizzati (es. un banco prova costruito internamente)`, [r`i ricavi da affitti attivi`, r`la variazione dei lavori in corso su ordinazione`, r`i contributi pubblici`],
+        r`I costi per costruirlo sono già in B; A4 li "neutralizza" e il bene va nello SP tra le immobilizzazioni.`],
+      ["M", r`Quale voce del CE accoglie una commessa ESA pluriennale non ancora completata a fine anno?`,
+        r`A3 Variazione dei lavori in corso su ordinazione`, [r`A1 Ricavi delle vendite`, r`A5 Altri ricavi e proventi`, r`B11 Variazione delle rimanenze di materie`],
+        r`Nello SP la commessa va in C.I.3 Lavori in corso su ordinazione.`],
+      ["M", r`Qual è la formula del valore della produzione?`,
+        r`$VdP=\text{Fatt}+\Delta\text{Mag}(WIP+PF)+\Delta LIC+CI+AR$`, [r`$VdP=\text{Fatt}-\text{Costi}$`, r`$VdP=\text{Fatt}+\text{Incassi}$`, r`$VdP=A1-B6-B11$`],
+        r`Fatturato (A1), variazione rimanenze di semilavorati e prodotti finiti (A2), variazione lavori in corso (A3), costruzioni interne capitalizzate (A4), altri ricavi (A5).`],
+      ["D", r`Perché il valore della produzione è un aggregato "eterogeneo"?`,
+        r`perché somma ricavi valutati a prezzi di vendita (A1) e variazioni di magazzino valutate a costi (A2)`, [r`perché comprende anche le imposte`, r`perché è espresso in valute diverse`, r`perché include i costi finanziari`],
+        r`Stessa produzione fisica può dare VdP diversi a seconda di quanto si vende: A–B misura il margine delle sole unità vendute.`],
+      ["M", r`I costi della produzione (voce B) sono classificati:`,
+        r`per natura (materie, servizi, personale, ammortamenti...)`, [r`per destinazione (produzione, vendite, R&S)`, r`per centro di costo`, r`per prodotto`],
+        r`Anche i costi commerciali, amministrativi e di R&S finiscono in B: il CE civilistico non separa le funzioni aziendali.`],
+      ["F", r`Quale voce del CE accoglie i costi per servizi?`,
+        r`B7`, [r`B6`, r`B8`, r`B9`],
+        r`B6 materie, B7 servizi, B8 godimento beni di terzi, B9 personale, B10 ammortamenti e svalutazioni, B11 variazione rimanenze materie, B12-B13 accantonamenti, B14 oneri diversi.`],
+      ["F", r`Quale voce del CE accoglie gli affitti e i canoni di leasing passivi?`,
+        r`B8 Godimento di beni di terzi`, [r`B7 Servizi`, r`B14 Oneri diversi di gestione`, r`C17 Interessi e oneri finanziari`],
+        r`Il godimento di beni altrui (affitti, leasing, noleggi) ha una voce dedicata.`],
+      ["M", r`Che cosa comprende la voce B9 Personale?`,
+        r`salari e stipendi, oneri sociali, TFR, quiescenza e altri costi del personale`, [r`solo gli stipendi netti pagati`, r`anche le consulenze esterne`, r`solo il TFR`],
+        r`Il costo del personale è il lordo più gli oneri a carico dell'azienda, non il netto pagato in busta.`],
+      ["M", r`Che cosa comprende la voce B10 Ammortamenti e svalutazioni?`,
+        r`ammortamenti di immobilizzazioni immateriali e materiali, altre svalutazioni delle immobilizzazioni, svalutazione dei crediti e delle liquidità`, [r`solo l'ammortamento degli impianti`, r`le svalutazioni delle partecipazioni`, r`gli accantonamenti per rischi`],
+        r`Le svalutazioni delle attività finanziarie (partecipazioni, titoli) vanno invece in D19.`],
+      ["M", r`Come si calcola la voce B11 Variazione delle rimanenze di materie?`,
+        r`rimanenze iniziali meno rimanenze finali`, [r`rimanenze finali meno rimanenze iniziali`, r`acquisti meno rimanenze finali`, r`rimanenze iniziali più acquisti`],
+        r`Se il magazzino materie cresce, B11 è negativa: a costo va solo il consumato.`],
+      ["M", r`Durante l'anno il magazzino delle materie prime è aumentato. Che segno ha la voce B11?`,
+        r`negativo: riduce i costi della produzione`, [r`positivo: aumenta i costi`, r`è sempre nullo`, r`dipende dalle vendite`],
+        r`$B11=RI-RF<0$ se $RF>RI$: parte degli acquisti non è stata consumata.`],
+      ["M", r`Quali voci compongono la gestione finanziaria (C) del CE?`,
+        r`C15 proventi da partecipazioni, C16 altri proventi finanziari, C17 interessi e altri oneri finanziari, C17-bis utili e perdite su cambi`, [r`solo gli interessi passivi`, r`ammortamenti e svalutazioni`, r`imposte sul reddito`],
+        r`È una gestione finanziaria "ampliata": somma il costo del debito e il rendimento di partecipazioni e titoli.`],
+      ["M", r`Un fornitore paga il titanio in dollari: dove rileva le differenze di cambio tra fattura e pagamento?`,
+        r`C17-bis Utili e perdite su cambi`, [r`B6 Materie prime`, r`D19 Svalutazioni`, r`A5 Altri ricavi`],
+        r`Le differenze di cambio sono una componente finanziaria.`],
+      ["M", r`Che cosa accoglie la sezione D del CE (rettifiche di valore)?`,
+        r`rivalutazioni (D18) e svalutazioni (D19) delle sole attività finanziarie`, [r`ammortamenti e svalutazioni di impianti`, r`svalutazioni dei crediti commerciali`, r`le imposte differite`],
+        r`Partecipazioni, immobilizzazioni finanziarie, titoli del circolante, derivati.`],
+      ["D", r`Un'impresa svaluta un impianto danneggiato. In quale voce del CE va la svalutazione?`,
+        r`B10 (altre svalutazioni delle immobilizzazioni)`, [r`D19 Svalutazioni`, r`C17 Oneri finanziari`, r`B14 Oneri diversi di gestione`],
+        r`D19 è solo per le attività finanziarie: impianti, brevetti e crediti commerciali si svalutano in B10.`],
+      ["M", r`Quali sono i limiti gestionali del CE civilistico?`,
+        r`costi per natura e non per destinazione, nessun risultato operativo caratteristico, finanza "ampliata", valore della produzione eterogeneo`, [r`non riporta l'utile`, r`non comprende le imposte`, r`non distingue ricavi e costi`],
+        r`È pensato per i terzi: per decidere servono schemi riclassificati (gestionali).`],
+      ["M", r`La differenza A–B del CE civilistico coincide con il risultato operativo della sola gestione caratteristica?`,
+        r`no: include anche ricavi e costi accessori al core business`, [r`sì, sempre`, r`sì, se l'impresa non ha debiti`, r`no, perché include le imposte`],
+        r`Per isolare la gestione caratteristica serve una riclassificazione del CE.`],
+
+      /* ---------- classificazione di operazioni ---------- */
+      ["M", r`Il saldo positivo del conto corrente bancario di un'impresa va iscritto in:`,
+        r`SP, attivo C.IV.1 Depositi bancari`, [r`SP, passivo D.4 Debiti verso banche`, r`CE, voce C16`, r`SP, attivo B.III`],
+        r`Se fosse negativo (scoperto) andrebbe nel passivo, D.4.`],
+      ["M", r`Fatture di fornitori da pagare a 60 giorni vanno iscritte in:`,
+        r`SP, passivo D.7 Debiti verso fornitori`, [r`SP, attivo C.II Crediti`, r`CE, voce B7`, r`SP, passivo E Ratei e risconti`],
+        r`È un debito di natura commerciale.`],
+      ["M", r`La quota annua di TFR maturata dai dipendenti come si rileva?`,
+        r`a CE in B9c, e nello SP in aumento del fondo TFR (passivo C)`, [r`solo nello SP tra i debiti verso banche`, r`a CE in C17`, r`nello SP tra le disponibilità liquide`],
+        r`È un costo del personale di competenza che verrà pagato in futuro.`],
+      ["M", r`Gli interessi su un finanziamento bancario si rilevano in:`,
+        r`CE, voce C17 Interessi e altri oneri finanziari`, [r`CE, voce B7 Servizi`, r`SP, attivo C.IV`, r`CE, voce D19`],
+        r`Sono il costo del debito.`],
+      ["D", r`Un satellite in costruzione su commessa pluriennale a fine anno compare:`,
+        r`nello SP in C.I.3 Lavori in corso su ordinazione e nel CE in A3 per la variazione dell'anno`, [r`solo nel CE in A1`, r`nello SP in B.II come impianto`, r`nello SP in B.III come partecipazione`],
+        r`Il lavoro svolto è valore prodotto anche se non ancora consegnato.`],
+      ["D", r`Nell'esercizio di AvioParts le materie prime acquistate sono 4.200 e le rimanenze di materie passano da 800 a 600 (€/000). Quanto valgono i consumi di materie?`,
+        r`4.400 €/000`, [r`4.000 €/000`, r`4.200 €/000`, r`3.400 €/000`],
+        r`$B6+B11=4.200+(800-600)=4.400$.`],
+
+      ["D", r`Nel caso OrbitaTech (€/000): C15 = 50, C16 = 20, C17 = −370. Quanto vale la sezione C del CE?`.replace("−", "-"),
+        r`$-300$ €/000`, [r`$440$ €/000`, r`$-370$ €/000`, r`$-400$ €/000`],
+        r`$C=50+20-370=-300$: la gestione finanziaria ampliata somma proventi e oneri.`],
+      ["D", r`OrbitaTech (€/000): A–B = 2.000, C = −300, D19 = −100, imposte 600. Quanto vale l'utile?`.replace("−", "-").replace("−", "-").replace("−", "-"),
+        r`$1.000$ €/000`, [r`$1.600$ €/000`, r`$1.400$ €/000`, r`$2.000$ €/000`],
+        r`Ante imposte $2.000-300-100=1.600$; utile $1.600-600=1.000$, che va in A.IX del PN.`],
+      ["D", r`Esercizio AvioParts (€/000): A = 12.800, B = 11.100, dividendi 40, interessi passivi 250, svalutazione partecipazione 60, imposte 430. Qual è l'utile?`,
+        r`$1.000$ €/000`, [r`$1.430$ €/000`, r`$1.700$ €/000`, r`$1.060$ €/000`],
+        r`$A-B=1.700$; $C=40-250=-210$; $D19=-60$; ante imposte $1.430$; utile $1.430-430=1.000$.`],
+      ["D", r`Nell'esercizio AvioParts la svalutazione dei crediti verso clienti (90) e quella della partecipazione (60) vanno rispettivamente in:`,
+        r`B10 e D19`, [r`D19 e D19`, r`B10 e B10`, r`B14 e C17`],
+        r`I crediti commerciali si svalutano in B10 (costi della produzione); le partecipazioni, attività finanziarie, in D19.`],
+      ["M", r`Nel caso OrbitaTech la voce A4 vale 600 €/000 (costi di sviluppo capitalizzati). Dove si ritrova quell'importo nello SP?`,
+        r`tra le immobilizzazioni immateriali (B.I)`, [r`tra le disponibilità liquide`, r`tra i debiti verso fornitori`, r`tra i lavori in corso su ordinazione`],
+        r`A4 rende "neutri" a CE i costi sostenuti per creare un'immobilizzazione interna, che entra nello SP.`],
+      ["M", r`Quali imprese sono esonerate dal Rendiconto finanziario?`,
+        r`quelle che redigono il bilancio abbreviato e le microimprese`, [r`nessuna`, r`le società quotate`, r`le imprese aerospaziali`],
+        r`Per tutte le altre società il Rendiconto è obbligatorio.`],
+      ["D", r`Che cosa genera un risconto passivo?`,
+        r`un ricavo incassato in anticipo che riguarda in parte l'esercizio successivo`, [r`un costo pagato in anticipo`, r`un costo maturato e non ancora pagato`, r`un ricavo maturato e non ancora incassato`],
+        r`Si storna la quota di ricavo non ancora di competenza, iscritta nel passivo (voce E).`],
+      ["D", r`Che cosa genera un rateo attivo?`,
+        r`un ricavo già maturato ma che sarà incassato nell'esercizio successivo`, [r`un ricavo incassato in anticipo`, r`un costo pagato in anticipo`, r`un costo maturato e non pagato`],
+        r`Esempio: un affitto attivo per dicembre incassato a febbraio. Va nella voce D dell'attivo.`],
+      ["M", r`Perché nel CE civilistico i costi di R&S, commerciali e amministrativi non compaiono separati?`,
+        r`perché la sezione B classifica i costi per natura e non per funzione aziendale`, [r`perché non sono costi deducibili`, r`perché vanno nella Nota integrativa`, r`perché sono capitalizzati`],
+        r`Per vederli separati serve un CE riclassificato a costo del venduto.`],
+      ["F", r`Accanto a ogni voce dello SP e del CE, che cosa va indicato?`,
+        r`l'importo della voce corrispondente dell'esercizio precedente`, [r`la data di registrazione`, r`il nome del responsabile`, r`il valore di mercato`],
+        r`Serve al confronto tra esercizi (art. 2423-ter).`],
+
+      /* ---------- GENERATE ---------- */
+      () => { const P = pick([6000, 9600, 12000, 18000, 24000]), mi = int(1, 11); const mesi = 13 - mi; const comp = P * mesi / 12, risc = P - comp;
+        const g = mc(comp, [P, risc, P / 12, comp / 2]);
+        return ["M", r`Il 1° ${MESI[mi]} un'impresa paga in anticipo ${t(P)} € per un servizio annuale (12 mesi). Quanto costo è di competenza dell'esercizio che chiude il 31/12?`, g.good, g.bad,
+          r`Mesi di competenza: da ${MESI[mi]} a dicembre, $${mesi}$. Costo $${m(P)}\times${mesi}/12=${m(comp)}$ €; il resto (${t(risc)} €) è un risconto attivo.`]; },
+      () => { const P = pick([6000, 9600, 12000, 18000, 24000]), mi = int(1, 11); const mesi = 13 - mi; const risc = P * (12 - mesi) / 12;
+        const g = mc(risc, [P * mesi / 12, P, P / 12, 0]);
+        return ["M", r`Il 1° ${MESI[mi]} un'impresa paga in anticipo un canone annuo di ${t(P)} €. Quanto vale il risconto attivo al 31/12?`, g.good, g.bad,
+          r`Quota non ancora goduta: $12-${mesi}=${12 - mesi}$ mesi, $${m(P)}\times${12 - mesi}/12=${m(risc)}$ €.`]; },
+      () => { const C = pick([50000, 100000, 200000, 300000]), r0 = pick([3, 4, 5, 6]), mi = int(1, 10); const mesi = 12 - mi; const I = C * r0 / 100 * mesi / 12;
+        const g = mc(I, [C * r0 / 100, C * r0 / 100 * (12 - mesi) / 12, I / 2, C * r0 / 100 * (mesi + 1) / 12]);
+        return ["M", r`Il 1° ${MESI[mi]} un'impresa ottiene un finanziamento di ${t(C)} € al ${r0}% annuo; gli interessi si pagano tutti dopo un anno. Quanti interessi sono di competenza al 31/12?`, g.good, g.bad,
+          r`Mesi trascorsi: $${mesi}$. $${m(C)}\times${r0}\%\times${mesi}/12=${m(I)}$ €, da rilevare in C17 con un rateo passivo.`]; },
+      () => { const A1 = pick([12000, 15000, 18500, 20000]), A2 = pick([-200, 300, 500]), A3 = pick([0, 400, 800]), A4 = pick([0, 300, 600]), A5 = pick([100, 200, 250]); const V = A1 + A2 + A3 + A4 + A5;
+        const g = mc(V, [A1, A1 + A5, V - 2 * A2, A1 + A2 + A5]);
+        return ["M", r`Dati in €/000: ricavi delle vendite ${t(A1)}, variazione rimanenze prodotti ${t(A2)}, variazione lavori in corso ${t(A3)}, incrementi di immobilizzazioni per lavori interni ${t(A4)}, altri ricavi ${t(A5)}. Qual è il valore della produzione (€/000)?`, g.good, g.bad,
+          r`$A=A1+A2+A3+A4+A5=${m(V)}$ €/000.`]; },
+      () => { const A = pick([12800, 15000, 20000, 25000]), B = pick([11100, 13500, 18000, 22000]);
+        const g = mc(A - B, [A + B, B - A, A, (A - B) * 2]);
+        return ["F", r`Valore della produzione ${t(A)} €/000, costi della produzione ${t(B)} €/000. Quanto vale la differenza A–B (€/000)?`, g.good, g.bad, r`$A-B=${m(A)}-${m(B)}=${m(A - B)}$ €/000.`]; },
+      () => { const AB = pick([1700, 2000, 2500, 3000]), c15 = pick([0, 40, 50]), c16 = pick([0, 20, 30]), c17 = pick([250, 370, 400]), d19 = pick([0, 60, 100]); const ante = AB + c15 + c16 - c17 - d19;
+        const g = mc(ante, [AB + c15 + c16 + c17 - d19, AB - c17, AB + c15 + c16 - c17 + d19, AB]);
+        return ["M", r`Dati in €/000: A–B ${t(AB)}, dividendi da partecipazioni ${t(c15)}, altri proventi finanziari ${t(c16)}, interessi passivi ${t(c17)}, svalutazione di una partecipazione ${t(d19)}. Qual è il risultato prima delle imposte?`, g.good, g.bad,
+          r`$C=${c15}+${c16}-${c17}=${m(c15 + c16 - c17)}$; $D=-${d19}$. Ante imposte $=${m(AB)}${c15 + c16 - c17 < 0 ? "" : "+"}${m(c15 + c16 - c17)}-${d19}=${m(ante)}$ €/000.`]; },
+      () => { const ante = pick([1430, 1600, 2000, 2500]), imp = pick([430, 600, 700]);
+        const g = mc(ante - imp, [ante + imp, ante, imp, (ante - imp) / 2]);
+        return ["F", r`Il risultato prima delle imposte è ${t(ante)} €/000 e le imposte sul reddito ${t(imp)} €/000. Qual è l'utile dell'esercizio, e dove va nello SP?`, g.good.replace(" €", " €/000, in A.IX del PN"), g.bad.map((x) => x.replace(" €", " €/000, in A.IX del PN")),
+          r`Utile $=${m(ante)}-${m(imp)}=${m(ante - imp)}$ €/000; aumenta il patrimonio netto (voce A.IX del passivo).`]; },
+      () => { const ri = pick([500, 800, 1000, 1200]), rf = pick([400, 600, 900, 1500]); if (ri === rf) return ["F", r`Rimanenze iniziali di materie 800, finali 600 (€/000). Quanto vale B11?`, r`200 €`, [r`-200 €`, r`1.400 €`, r`0 €`], r`$B11=RI-RF=200$.`];
+        const g = mc(ri - rf, [rf - ri, ri + rf, rf, ri]);
+        return ["M", r`Rimanenze iniziali di materie prime ${t(ri)} €, rimanenze finali ${t(rf)} €. Quanto vale la voce B11 del CE?`, g.good, g.bad,
+          r`$B11=RI-RF=${m(ri)}-${m(rf)}=${m(ri - rf)}$ €${ri - rf < 0 ? ": negativa, il magazzino è cresciuto" : ""}.`]; },
+      () => { const acq = pick([4200, 5000, 6800, 10000]), ri = pick([500, 800, 1000]), rf = pick([300, 600, 1200, 1500]); const cons = acq + ri - rf;
+        const g = mc(cons, [acq, acq - ri + rf, acq + ri + rf, acq - rf]);
+        return ["M", r`Acquisti di materie prime ${t(acq)} €, rimanenze iniziali ${t(ri)} €, finali ${t(rf)} €. Quanto valgono i consumi di materie (B6 + B11)?`, g.good, g.bad,
+          r`Consumi $=B6+B11=${m(acq)}+(${m(ri)}-${m(rf)})=${m(cons)}$ €.`]; },
+      () => { const att = pick([21000, 25000, 30000, 40000]), deb = pick([10200, 12000, 15000]), fondi = pick([500, 1000, 1600]); const pn = att - deb - fondi;
+        const g = mc(pn, [att - deb, att + deb + fondi, deb + fondi, att - fondi]);
+        return ["M", r`Uno SP ha totale attivo ${t(att)} €/000; le passività verso terzi sono debiti ${t(deb)} e fondi/TFR/ratei ${t(fondi)} (€/000). Quanto vale il patrimonio netto?`, g.good, g.bad,
+          r`Attivo = passività + PN, quindi $PN=${m(att)}-${m(deb)}-${m(fondi)}=${m(pn)}$ €/000.`]; },
+      () => { const pn = pick([5000, 9000, 12000]), att = pick([20000, 21000, 30000, 40000]); const q = pn / att * 100;
+        const g = G.mc(q, [100 - q, att / pn * 10, q / 2, q * 1.5], (x) => "$" + G.n(x, 3) + r`\%$`);
+        return ["M", r`Patrimonio netto ${t(pn)} €/000, totale attivo ${t(att)} €/000. Che percentuale dell'attivo è coperta dal PN?`, g.good, g.bad, r`$${m(pn)}/${m(att)}\approx${G.n(q, 3)}\%$.`]; },
+      () => { const imm = pick([1800, 2000, 2500]), mat = pick([9600, 10000, 12000]), fin = pick([300, 600, 900]);
+        const g = mc(imm + mat + fin, [mat, imm + mat, mat + fin, imm + mat + fin + 1000]);
+        return ["F", r`Immobilizzazioni immateriali ${t(imm)}, materiali ${t(mat)}, finanziarie ${t(fin)} (€/000). Quanto vale la voce B) Immobilizzazioni?`, g.good, g.bad, r`$B=B.I+B.II+B.III=${m(imm + mat + fin)}$ €/000.`]; },
+      () => { const rim = pick([3100, 4000, 5000]), cred = pick([4200, 5000, 6000]), liq = pick([1500, 2000, 800]);
+        const g = mc(rim + cred + liq, [rim + cred, cred + liq, rim + liq, rim + cred + liq + 200]);
+        return ["F", r`Rimanenze ${t(rim)}, crediti ${t(cred)}, disponibilità liquide ${t(liq)} (€/000), nessuna attività finanziaria non immobilizzata. Quanto vale l'attivo circolante?`, g.good, g.bad, r`$C=C.I+C.II+C.IV=${m(rim + cred + liq)}$ €/000.`]; },
+      () => { const units = 100, sold = pick([60, 70, 80, 90]), costo = 800, prezzo = pick([1000, 1200]); const A1 = sold * prezzo, A2 = (units - sold) * costo; const V = A1 + A2;
+        const g = mc(V, [units * prezzo, A1, units * costo, A1 + (units - sold) * prezzo]);
+        return ["D", r`Un'impresa produce 100 unità al costo di 800 €/u e ne vende ${sold} a ${t(prezzo)} €/u; le altre restano in magazzino (nessuna rimanenza iniziale). Quanto vale il valore della produzione?`, g.good, g.bad,
+          r`A1 (a prezzi) $=${sold}\times${m(prezzo)}=${m(A1)}$; A2 (a costi) $=${units - sold}\times800=${m(A2)}$. $VdP=${m(V)}$ €.`]; },
+      () => { const sold = pick([60, 70, 80, 90]), prezzo = pick([1000, 1200]); const AB = sold * (prezzo - 800);
+        const g = mc(AB, [100 * (prezzo - 800), sold * prezzo - 80000, 0, AB * 2]);
+        return ["D", r`Un'impresa produce 100 unità (costo 800 €/u, unico costo) e ne vende ${sold} a ${t(prezzo)} €/u; nessuna rimanenza iniziale. Quanto vale A–B?`, g.good, g.bad,
+          r`$A=${m(sold * prezzo)}+${m((100 - sold) * 800)}$, $B=80.000$: $A-B=${m(AB)}$ €, cioè il margine delle sole ${sold} unità vendute.`]; },
+      () => { const items = [["Ricavi da vendita di pannelli solari per satelliti", "A1"], ["Aumento delle rimanenze di attuatori finiti non consegnati", "A2"], ["Affitti attivi di un hangar", "A5"], ["Acquisto di fibra di carbonio per la produzione", "B6"], ["Consulenze tecniche esterne", "B7"], ["Canoni di leasing di un macchinario", "B8"], ["Stipendi del reparto R&S", "B9"], ["Ammortamento di una clean room", "B10"], ["Accantonamento per un contenzioso legale", "B12"], ["Dividendi ricevuti da una controllata", "C15"], ["Interessi passivi su un mutuo", "C17"], ["Svalutazione di una partecipazione", "D19"]];
+        const [desc, v] = pick(items); const all = ["A1", "A2", "A5", "B6", "B7", "B8", "B9", "B10", "B12", "B14", "C15", "C16", "C17", "D19"];
+        const same = G.shuffle(all.filter((x) => x !== v && x[0] === v[0])).slice(0, 2);
+        const bad = same.concat(G.shuffle(all.filter((x) => x[0] !== v[0])).slice(0, 3 - same.length));
+        return ["M", r`In quale voce del CE civilistico va questa componente? «${desc}»`, "voce " + v, bad.map((x) => "voce " + x),
+          r`La voce corretta è ${v}. Ricorda: A valore della produzione, B costi per natura, C gestione finanziaria, D rettifiche di valore delle sole attività finanziarie.`]; },
+      () => { const items = [["Camera termovuoto per test satellitari", "B.II Immobilizzazioni materiali"], ["Brevetto su un meccanismo dei pannelli solari", "B.I Immobilizzazioni immateriali"], ["Quota in una joint venture di lanciatori", "B.III Immobilizzazioni finanziarie"], ["Leghe di titanio in magazzino", "C.I Rimanenze"], ["Fattura emessa a un cliente da incassare a 90 giorni", "C.II Crediti"], ["Denaro in cassa", "C.IV Disponibilità liquide"], ["Premio assicurativo pagato in anticipo per l'anno dopo", "D Ratei e risconti attivi"], ["Riserva legale", "A Patrimonio netto (passivo)"], ["Fondo per imposte differite", "B Fondi per rischi e oneri (passivo)"], ["Debito verso un fornitore di resine", "D Debiti (passivo)"], ["Trattamento di fine rapporto maturato", "C TFR (passivo)"]];
+        const [desc, v] = pick(items); const all = items.map((x) => x[1]);
+        const bad = G.shuffle([...new Set(all.filter((x) => x !== v))]).slice(0, 3);
+        return ["F", r`In quale voce dello SP va iscritto: «${desc}»?`, v, bad, r`Voce corretta: ${v}.`]; },
+      () => { const fatt = pick([50000, 80000, 120000]);
+        const g = mc(fatt * 0.22, [fatt * 1.22, fatt * 0.2, fatt, fatt * 0.122]);
+        return ["F", r`Un'impresa vende beni per ${t(fatt)} € + IVA al 22%. Quanto vale l'IVA in fattura?`, g.good, g.bad, r`$${m(fatt)}\times22\%=${m(fatt * 0.22)}$ €. L'IVA non è un ricavo: è un debito verso l'Erario.`]; },
+      () => { const pers = pick([3500, 6200, 8000]), amm = pick([900, 1500]), sval = pick([0, 90, 150]), mat = pick([4200, 6800]), serv = pick([1600, 2900]), godi = pick([360, 400]), b11 = pick([-200, 200]), acc = pick([150, 250]), oneri = pick([100, 250]);
+        const B = mat + serv + godi + pers + amm + sval + b11 + acc + oneri;
+        const g = mc(B, [B - b11 * 2, B - sval, B - amm - sval, B + 500]);
+        return ["D", r`Costi (€/000): materie ${t(mat)}, servizi ${t(serv)}, godimento beni di terzi ${t(godi)}, personale ${t(pers)}, ammortamenti ${t(amm)}, svalutazione crediti ${t(sval)}, variazione rimanenze materie ${t(b11)}, accantonamenti ${t(acc)}, oneri diversi ${t(oneri)}. Quanto vale B (costi della produzione)?`, g.good, g.bad,
+          r`Si sommano tutte le voci B6–B14, con B11 con il suo segno e la svalutazione crediti in B10: $${m(B)}$ €/000.`]; },
+      () => { const S = pick([5000, 9000, 12000]), rate = pick([4, 5, 6]), mi = pick([3, 6, 9]); const I = S * rate / 100 * mi / 12;
+        const g = mc(I, [S * rate / 100, I * 2, S * rate / 100 * (12 - mi) / 12, I / 2]);
+        return ["M", r`Un credito finanziario di ${t(S)} € al ${rate}% annuo ha interessi incassati posticipatamente a fine anno solare dell'anno dopo; al 31/12 sono maturati ${mi} mesi. Quale rateo attivo si iscrive?`, g.good, g.bad,
+          r`Ricavo maturato ma non ancora incassato: $${m(S)}\times${rate}\%\times${mi}/12=${m(I)}$ €, in C16 con rateo attivo (voce D dell'attivo).`]; },
+    ];
+  })()
+});

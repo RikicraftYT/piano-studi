@@ -20,6 +20,16 @@ const TIPI = { teoria: 'Teoria', esercizi: 'Esercizi', quiz: 'Quiz', ripasso: 'R
 const GIORNI_INIZIALI = ['L', 'M', 'M', 'G', 'V', 'S', 'D'];
 const GIORNI_BREVI = ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'];
 const TEMI = ['auto', 'light', 'dark'];
+
+/** Banche di domande dei quiz (quiz.html) per ogni materia del piano. */
+const QUIZ_PER_MATERIA = {
+  eln: [['elettronica', '']],
+  elt: [['elettrotecnica', '']],
+  leg: [['sicurezza', 'Sicurezza'], ['legislazione', 'Legislazione']],
+  fis2: [['fisica2', '']],
+  eco: [['economia', '']],
+  an2: [['analisi2', '']],
+};
 const NOMI_TEMA = { auto: 'automatico', light: 'chiaro', dark: 'scuro' };
 
 const svg = (corpo) =>
@@ -813,6 +823,7 @@ function renderAvanzamento() {
           </span>
           ${parti}
         </summary>
+        ${(QUIZ_PER_MATERIA[m.id] ?? []).map(([chiave, etichetta]) => `<a class="mat__quiz" href="quiz.html#${chiave}">Fai un quiz${etichetta ? ` di ${esc(etichetta)}` : ''} →</a>`).join('')}
         <p class="mat__aiuto">Tocca un argomento quando l'hai finito (o per toglierlo). Serve solo a te per tenere traccia: le ore del piano non cambiano.</p>
         <ul class="argomenti">${lista}</ul>
       </details>`;
@@ -1408,7 +1419,7 @@ function applicaTema() {
   const t = app.locale.tema;
   document.documentElement.dataset.theme = t;
   const scuro = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-  for (const meta of $$('meta[name="theme-color"]')) meta.setAttribute('content', scuro ? '#141414' : '#fafaf9');
+  for (const meta of $$('meta[name="theme-color"]')) meta.setAttribute('content', scuro ? '#0e1420' : '#f4f0e8');
 }
 
 async function gestisciAzione(el, evento) {

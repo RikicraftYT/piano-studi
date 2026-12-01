@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="it" data-theme="auto">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Quiz · Piano di studi</title>
+  <meta name="description" content="Quiz a risposta multipla per allenarsi agli esami della sessione, con spiegazioni dopo la consegna.">
+  <meta name="theme-color" content="#f4f0e8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0e1420" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Piano studi">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="quiz/quiz.css">
+  <script>
+    // Tema salvato (lo stesso del piano), applicato prima del primo disegno.
+    try {
+      var t = JSON.parse(localStorage.getItem('piano-studi:v1') || '{}').tema;
+      if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  <a class="salta-link" href="#quiz-app">Vai ai quiz</a>
+
+  <header class="testata">
+    <div class="testata__testo">
+      <p class="testata__sopra">Allenamento</p>
+      <h1 class="testata__data" id="q-titolo">Quiz d'esame</h1>
+    </div>
+    <div class="testata__azioni">
+      <span class="q-timer" id="q-timer" hidden></span>
+      <button class="icona-btn" id="btn-tema" type="button" aria-label="Cambia tema"></button>
+    </div>
+  </header>
+
+  <nav class="barra-schede" aria-label="Sezioni">
+    <div class="schede">
+      <a href="./">Piano</a>
+      <a href="quiz.html" aria-current="page">Quiz</a>
+    </div>
+  </nav>
+
+  <main class="quiz-pagina" id="quiz-app"></main>
+
+  <noscript><p class="noscript">Questa pagina ha bisogno di JavaScript.</p></noscript>
+
+  <script src="vendor/katex/katex.min.js"></script>
+  <script src="vendor/katex/auto-render.min.js"></script>
+  <script src="quiz/lib.js"></script>
+  <script src="quiz/materie/elettrotecnica/_materia.js"></script>
+  <script src="quiz/materie/elettrotecnica/basi.js"></script>
+  <script src="quiz/materie/elettrotecnica/resistivi.js"></script>
+  <script src="quiz/materie/elettrotecnica/dinamici.js"></script>
+  <script src="quiz/materie/elettrotecnica/fasori.js"></script>
+  <script src="quiz/materie/elettrotecnica/potenze.js"></script>
+  <script src="quiz/materie/elettrotecnica/trifase.js"></script>
+  <script src="quiz/materie/elettrotecnica/trasformatore.js"></script>
+  <script src="quiz/materie/sicurezza/_materia.js"></script>
+  <script src="quiz/materie/sicurezza/enti.js"></script>
+  <script src="quiz/materie/sicurezza/safety.js"></script>
+  <script src="quiz/materie/sicurezza/inchieste.js"></script>
+  <script src="quiz/materie/sicurezza/strutture.js"></script>
+  <script src="quiz/materie/sicurezza/strutturale.js"></script>
+  <script src="quiz/materie/sicurezza/sms.js"></script>
+  <script src="quiz/materie/sicurezza/attiva.js"></script>
+  <script src="quiz/materie/sicurezza/traffico.js"></script>
+  <script src="quiz/materie/sicurezza/segnaletica.js"></script>
+  <script src="quiz/materie/fisica2/_materia.js"></script>
+  <script src="quiz/materie/fisica2/elettrostatica.js"></script>
+  <script src="quiz/materie/fisica2/corrente.js"></script>
+  <script src="quiz/materie/fisica2/magnetostatica.js"></script>
+  <script src="quiz/materie/fisica2/materia.js"></script>
+  <script src="quiz/materie/fisica2/induzione.js"></script>
+  <script src="quiz/materie/fisica2/onde.js"></script>
+  <script src="quiz/materie/fisica2/ottica.js"></script>
+  <script src="quiz/materie/economia/_materia.js"></script>
+  <script src="quiz/materie/economia/bilancio.js"></script>
+  <script src="quiz/materie/economia/immobilizzazioni.js"></script>
+  <script src="quiz/materie/economia/contabilita.js"></script>
+  <script src="quiz/app.js"></script>
+</body>
+</html>
