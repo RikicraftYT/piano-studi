@@ -140,12 +140,16 @@ function segna(chiave) {
   app.locale.modifiche[chiave] = Date.now();
 }
 
-function impostaFatto(id, valore) {
+/**
+ * Segna un blocco come fatto o da fare. Con `giaStudiato` (argomento segnato
+ * dall'Avanzamento) non si registra una data: il blocco esce dal calendario.
+ */
+function impostaFatto(id, valore, { giaStudiato = false } = {}) {
   const b = app.perId.get(id);
   if (!b) return;
   segna(`f:${id}`);
   if (valore) {
-    app.locale.fatti[id] = app.locale.fatti[id] || app.oggi;
+    app.locale.fatti[id] = app.locale.fatti[id] || (giaStudiato ? true : app.oggi);
   } else if (b.fattoIniziale) {
     app.locale.fatti[id] = false;
   } else {
@@ -188,10 +192,15 @@ function ricalcola(da) {
   for (const b of app.blocchi) {
     const dPrima = prima[b.id];
     if (fatto(b.id)) {
-      // Una sessione fatta in anticipo si sposta nel giorno in cui è stata fatta,
-      // così il suo giorno originale torna libero per altro lavoro.
+      // - Già nel passato (o prima di `da`): resta dov'era.
+      // - Fatta in anticipo con una spunta: si sposta nel giorno in cui è stata
+      //   fatta, così il suo giorno torna libero per altro lavoro.
+      // - Segnata come già studiata dall'Avanzamento (valore true, senza data):
+      //   esce dal calendario.
       const quandoFatto = typeof app.locale.fatti[b.id] === 'string' ? app.locale.fatti[b.id] : null;
-      const quando = dPrima && quandoFatto && quandoFatto < dPrima && dPrima >= da ? quandoFatto : (dPrima ?? quandoFatto);
+      let quando = null;
+      if (dPrima && dPrima < da) quando = dPrima;
+      else if (quandoFatto) quando = quandoFatto < (dPrima ?? '9999') ? quandoFatto : dPrima;
       if (quando) tenuti[b.id] = quando;
       continue;
     }
@@ -239,6 +248,24 @@ function indicizza() {
 }
 
 const sessioniDel = (data) => app.perGiorno.get(data) ?? [];
+
+/**
+ * Dopo aver segnato qualcosa come fatto (o da fare), decide se ripianificare.
+ * Si ricalcola da domani, così la lista di oggi resta com'è, quando:
+ * - c'è lavoro rimasto fuori dal piano (le ore liberate possono accoglierlo);
+ * - una sessione di un giorno futuro è stata fatta in anticipo (il suo posto si libera);
+ * - qualcosa è tornato "da fare" e non ha un giorno;
+ * - `sempre` (argomento segnato tutto insieme dall'Avanzamento).
+ * Restituisce true se il piano è stato ricalcolato.
+ */
+function ripianificaDopoSpunte(ids, { sempre = false } = {}) {
+  const ass = app.locale.snapshot?.assegnazioni ?? {};
+  const fuori = (app.locale.snapshot?.nonPianificati ?? []).some((id) => app.perId.has(id) && !fatto(id));
+  const anticipo = ids.some((id) => fatto(id) && ass[id] > app.oggi);
+  if (!sempre && !fuori && !anticipo && !ciSonoBlocchiOrfani()) return false;
+  ricalcola(maxISO(app.inizio, addDays(app.oggi, 1)));
+  return true;
+}
 
 /** Vero se qualche blocco da fare non ha un giorno nel piano (es. argomento appena tolto dai "fatti"). */
 function ciSonoBlocchiOrfani() {
@@ -502,7 +529,11 @@ function renderAvvisi() {
           : `non entrano prima ${quale}`;
       return `<li><span class="pallino" style="--c:${esc(m.colore)}"></span><span><strong>${esc(m.nomeBreve ?? m.nome)}</strong>: ${fmtDurata(min)} di lavoro ${motivo}.</span></li>`;
     });
-    avvisi.push(`<div class="avviso avviso--attenzione">${ICONE.avviso}<div><p><strong>Il tempo non basta per tutto.</strong></p><ul class="avviso__lista">${righe.join('')}</ul><p class="avviso__nota">Segna come fatti gli argomenti che hai già studiato, aggiungi ore o libera qualche giorno.</p></div></div>`);
+    const b = bilancio();
+    const sintesi = b.mancano > 0
+      ? `<p>Restano <strong>${fmtDurata(b.lavoro)}</strong> di studio e hai <strong>${fmtDurata(b.ore)}</strong> fino all'ultimo esame: mancano circa <strong>${fmtDurata(b.mancano)}</strong>.</p>`
+      : '<p>Le ore in totale basterebbero, ma alcune sessioni non trovano posto prima del loro esame.</p>';
+    avvisi.push(`<div class="avviso avviso--attenzione">${ICONE.avviso}<div><p><strong>Il tempo non basta per tutto.</strong></p>${sintesi}<p class="avviso__nota">Per ora restano fuori dal calendario:</p><ul class="avviso__lista">${righe.join('')}</ul><p class="avviso__nota">Segna come fatti gli argomenti che hai già studiato, aggiungi ore o libera qualche giorno.</p></div></div>`);
   }
 
   box.innerHTML = avvisi.join('');
@@ -514,6 +545,25 @@ function prossimoAppello(m) {
   const k = appelli.findIndex((d) => d >= app.oggi);
   return k >= 0 ? { data: appelli[k], n: k + 1, tot: appelli.length, dopo: appelli.slice(k + 1) }
     : { data: appelli.at(-1), n: appelli.length, tot: appelli.length, dopo: [] };
+}
+
+/**
+ * Bilancio complessivo da oggi all'ultimo appello: minuti di studio ancora da
+ * fare (sessioni future, rimaste indietro o fuori dal calendario) contro i
+ * minuti disponibili. Scende esattamente di quanto si segna come fatto.
+ */
+function bilancio() {
+  const ass = app.locale.snapshot?.assegnazioni ?? {};
+  const fuori = new Set(app.locale.snapshot?.nonPianificati ?? []);
+  let lavoro = 0;
+  for (const b of app.blocchi) {
+    if (fatto(b.id)) continue;
+    if (b.fase === 'preappello' && b.appello <= app.oggi) continue;
+    if (ass[b.id] || fuori.has(b.id)) lavoro += b.durata;
+  }
+  let ore = 0;
+  for (let d = maxISO(app.oggi, app.inizio); d < app.fine; d = addDays(d, 1)) ore += app.disponibilita(d).minuti;
+  return { lavoro, ore, mancano: Math.max(0, lavoro - ore) };
 }
 
 function renderEsami() {
@@ -1274,9 +1324,9 @@ function toggleArgomento(materiaId, argomentoId) {
   if (!blocchi.length) return;
   const prima = copiaStato();
   const tutti = blocchi.every((b) => fatto(b.id));
-  for (const b of blocchi) impostaFatto(b.id, !tutti);
+  for (const b of blocchi) impostaFatto(b.id, !tutti, { giaStudiato: true });
   salvaLocale();
-  if (ciSonoBlocchiOrfani()) ricalcola(app.oggi);
+  ripianificaDopoSpunte(blocchi.map((b) => b.id), { sempre: true });
   renderTutto();
   const a = (m.argomenti ?? []).find((x) => x.id === argomentoId);
   toast(`${tutti ? 'Da fare' : 'Fatto'}: ${a?.titolo ?? ''}`, {
@@ -1434,10 +1484,10 @@ function collegaEventi() {
   document.addEventListener('change', (e) => {
     const t = e.target;
     if (t.matches('input[data-blocchi]')) {
-      for (const id of t.dataset.blocchi.split(' ')) impostaFatto(id, t.checked);
+      const ids = t.dataset.blocchi.split(' ');
+      for (const id of ids) impostaFatto(id, t.checked);
       salvaLocale();
-      if (ciSonoBlocchiOrfani()) {
-        ricalcola(app.oggi);
+      if (ripianificaDopoSpunte(ids)) {
         renderTutto();
       } else {
         aggiornaDopoSpunta();

@@ -311,19 +311,8 @@ export function pianifica(piano, blocchi, { da, saltati = [] } = {}) {
     const propri = blocchi.filter((b) => b.materia === m.id).sort((a, b) => a.ordine - b.ordine);
     const indiceEsame = diffDays(da, ultimoAppello(m));
     const indiceOrale = m.esame.orale?.data ? diffDays(da, m.esame.orale.data) : indiceEsame;
-    // Finestra di ripasso: gli ultimi `giorni` giorni utili prima dell'esame,
-    // allargata se in quei giorni non ci sono abbastanza ore per tutto il ripasso.
     const voluti = m.ripasso?.giorni ?? 0;
     const minutiRipasso = minuti(propri.filter((b) => b.fase === 'ripasso'));
-    let inizioRipasso = indiceEsame;
-    let trovati = 0;
-    let accumulati = 0;
-    for (let i = Math.min(indiceEsame, giorni.length) - 1; i >= 0; i--) {
-      const bastano = trovati >= voluti && accumulati >= minutiRipasso;
-      if (bastano || trovati >= voluti * 2 + 3) break;
-      if (capacita[i] >= MINIMO_UTILE) { trovati++; accumulati += capacita[i]; inizioRipasso = i; }
-    }
-    if (!voluti && !minutiRipasso) inizioRipasso = indiceEsame;
 
     // Le finestre di ripasso prima degli appelli intermedi si calcolano dopo,
     // tutte insieme, perché non si sovrappongano tra materie diverse.
@@ -338,10 +327,35 @@ export function pianifica(piano, blocchi, { da, saltati = [] } = {}) {
       finestrePre,
       indiceEsame,
       indiceOrale,
-      inizioRipasso,
+      inizioRipasso: indiceEsame,
+      voluti,
+      minutiRipasso,
       credito: 0,
     };
   });
+
+  // Finestre di ripasso finale: gli ultimi `giorni` giorni utili prima
+  // dell'esame, allargate finché le ore bastano per tutto il ripasso. Si
+  // assegnano in ordine di esame: i giorni già riservati al ripasso di un esame
+  // precedente non contano come ore disponibili.
+  const riservati = new Set();
+  for (const s of [...st].sort((a, b) => a.indiceEsame - b.indiceEsame)) {
+    if (!s.voluti && !s.minutiRipasso) continue;
+    let inizio = s.indiceEsame;
+    let trovati = 0;
+    let accumulati = 0;
+    for (let i = Math.min(s.indiceEsame, giorni.length) - 1; i >= 0; i--) {
+      const bastano = trovati >= s.voluti && accumulati >= s.minutiRipasso;
+      if (bastano || trovati >= s.voluti * 2 + 5) break;
+      if (capacita[i] >= MINIMO_UTILE) {
+        trovati++;
+        if (!riservati.has(i)) accumulati += capacita[i];
+        inizio = i;
+      }
+    }
+    for (let i = inizio; i < s.indiceEsame; i++) riservati.add(i);
+    s.inizioRipasso = inizio;
+  }
 
   // Appelli intermedi: il giorno utile più vicino prima dell'appello, non già
   // preso dal ripasso pre-appello di un'altra materia, è dedicato a ripassare
