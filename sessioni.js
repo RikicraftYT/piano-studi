@@ -7,6 +7,9 @@
 //                     "chiaveVecchia": "piano-studi:v1" } ] }
 // La sessione attiva è quella su cui si lavora; le altre sono in archivio (sola lettura).
 
+import { unisciStati } from './sync.js';
+import { hashStringa } from './scheduler.js';
+
 export const RE_ID_SESSIONE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const PARAMETRO = 'sessione';
 const CHIAVE_TEMA = 'piano-studi:tema';
@@ -47,7 +50,9 @@ export function chiaveSessione(id, prova = false) {
 /**
  * Prima apertura dopo l'arrivo delle sessioni: i progressi salvati con la
  * vecchia chiave unica passano alla sessione che la eredita. La vecchia chiave
- * resta com'è, come copia di sicurezza.
+ * resta com'è, come copia di sicurezza; se nel frattempo la versione
+ * precedente (ancora in memoria) ci ha scritto, quelle modifiche si uniscono
+ * per orario a quelle nuove, così non si perde nulla.
  */
 export function migraChiavi(indice) {
   try {
@@ -57,7 +62,15 @@ export function migraChiavi(indice) {
         const vecchia = `${s.chiaveVecchia}${prova ? ':prova' : ''}`;
         const nuova = chiaveSessione(s.id, prova);
         const dati = localStorage.getItem(vecchia);
-        if (dati && localStorage.getItem(nuova) === null) localStorage.setItem(nuova, dati);
+        if (!dati) continue;
+        const attuale = localStorage.getItem(nuova);
+        if (attuale === null) { localStorage.setItem(nuova, dati); localStorage.setItem(`${nuova}:unita`, String(hashStringa(dati))); continue; }
+        const impronta = String(hashStringa(dati));
+        if (localStorage.getItem(`${nuova}:unita`) === impronta) continue; // già unita così com'è
+        const n = JSON.parse(attuale);
+        const u = unisciStati(n, JSON.parse(dati));
+        localStorage.setItem(nuova, JSON.stringify({ ...n, fatti: u.fatti, ore: u.ore, saltati: u.saltati, modifiche: u.modifiche, snapshot: u.snapshot }));
+        localStorage.setItem(`${nuova}:unita`, impronta);
       }
     }
     if (localStorage.getItem(CHIAVE_TEMA) === null) {
@@ -95,7 +108,8 @@ export function scriviSessioneLocale(id, stato, prova = false) {
 
 export function leggiTema() {
   try {
-    const t = localStorage.getItem(CHIAVE_TEMA);
+    // Se il tema non è ancora stato spostato nella sua chiave, vale quello della versione precedente.
+    const t = localStorage.getItem(CHIAVE_TEMA) ?? JSON.parse(localStorage.getItem('piano-studi:v1') || '{}').tema;
     return TEMI.includes(t) ? t : 'auto';
   } catch {
     return 'auto';

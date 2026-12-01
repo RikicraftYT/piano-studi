@@ -149,6 +149,8 @@ function caricaLocale() {
 
 function salvaLocale({ daSync = false } = {}) {
   if (!CHIAVE) return;
+  // In archivio si salva solo ciò che arriva dalla sincronizzazione (o il collegamento dell'account).
+  if (app.archivio && !daSync) return;
   if (!daSync) app.sync?.programma();
   try {
     localStorage.setItem(CHIAVE, JSON.stringify(app.locale));
@@ -273,6 +275,20 @@ function ricalcola(da) {
     nonPianificati,
   };
   salvaLocale();
+  indicizza();
+}
+
+/**
+ * Sessione in archivio: si mostra il calendario salvato così com'è. Se su questo
+ * dispositivo non c'è (non è ancora arrivato dalla sincronizzazione), se ne
+ * calcola uno di ripiego dal primo giorno, solo per la vista: non si salva e ha
+ * data di calcolo 0, così il calendario vero, quando arriva, vince sempre.
+ */
+function vistaArchivio() {
+  if (!app.locale.snapshot) {
+    ricalcola(app.inizio);
+    app.locale.snapshot.calcolatoIl = new Date(0).toISOString();
+  }
   indicizza();
 }
 
@@ -1119,13 +1135,13 @@ function renderImpostazioni() {
         <button class="btn btn--secondario" type="button" data-azione="esporta-file">${ICONE.scarica}<span>Scarica file</span></button>
         <button class="btn btn--secondario" type="button" data-azione="copia-codice">${ICONE.copia}<span>Copia codice</span></button>
         ${puoCondividere ? `<button class="btn btn--secondario" type="button" data-azione="condividi">${ICONE.condividi}<span>Condividi</span></button>` : ''}
-        <label class="btn btn--secondario">${ICONE.carica}<span>Importa file</span><input type="file" accept="application/json,.json,.txt" data-azione="importa-file" hidden></label>
+        ${app.archivio ? '' : `<label class="btn btn--secondario">${ICONE.carica}<span>Importa file</span><input type="file" accept="application/json,.json,.txt" data-azione="importa-file" hidden></label>`}
       </div>
-      <label class="campo">
+      ${app.archivio ? '' : `<label class="campo">
         <span class="campo__etichetta">Oppure incolla qui un codice</span>
         <textarea id="codice-import" rows="3" spellcheck="false" autocomplete="off" placeholder="PS1…"></textarea>
       </label>
-      <div class="azioni"><button class="btn btn--primario" type="button" data-azione="importa-codice">Importa codice</button></div>
+      <div class="azioni"><button class="btn btn--primario" type="button" data-azione="importa-codice">Importa codice</button></div>`}
     </section>
 
     ${app.archivio ? '' : `<section class="imp">
@@ -1290,8 +1306,8 @@ function applicaUnito(unito, { daSync = false } = {}) {
     && saltatiSnap.length === app.locale.saltati.length
     && saltatiSnap.every((d) => app.locale.saltati.includes(d));
   aggiornaDisponibilita();
-  if (app.archivio && snap) {
-    indicizza(); // archivio: si mostra il calendario così com'è
+  if (app.archivio) {
+    vistaArchivio(); // archivio: si mostra il calendario così com'è
   } else if (!snap || snap.hash !== app.hash || !stessiSaltati) {
     ricalcola(maxISO(app.inizio, app.oggi));
   } else {
@@ -1715,6 +1731,7 @@ function avviaSync() {
   app.sync = creaSync({
     url,
     sessioneVecchia: app.indice.sessioni.find((s) => s.chiaveVecchia)?.id ?? null,
+    copiaFormato1: !!app.indice.sessioni.find((s) => s.id === app.indice.attiva)?.chiaveVecchia,
     // Tutte le sessioni viaggiano nella stessa riga: quella aperta dalla memoria, le altre dal browser.
     carica: () => ({
       sessioni: {
@@ -1818,8 +1835,8 @@ async function avvia() {
   let aggiornato = false;
   const daAtteso = maxISO(app.inizio, app.oggi);
   const daSnap = app.locale.snapshot?.da;
-  if (app.archivio && app.locale.snapshot) {
-    indicizza(); // in archivio il calendario resta com'era
+  if (app.archivio) {
+    vistaArchivio(); // in archivio il calendario resta com'era
   } else if (!app.locale.snapshot || (daSnap && daSnap !== daAtteso && app.locale.snapshot.hash === app.hash)) {
     // Nessun piano, un piano di un giorno precedente (ogni mattina il lavoro che
     // resta si ridistribuisce da oggi) o calcolato "dal futuro" (data simulata).
@@ -1831,7 +1848,7 @@ async function avvia() {
     indicizza();
   }
 
-  app.settimana = lunediDi(app.oggi);
+  app.settimana = lunediDi(app.archivio ? minISO(app.oggi, app.fine) : app.oggi);
   collegaEventi();
   renderTutto();
   $('#pagina').removeAttribute('aria-busy');

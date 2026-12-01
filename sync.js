@@ -306,10 +306,14 @@ export function improntaDati(d, vecchia = null) {
   });
 }
 
-/** Cosa si scrive nella riga: formato 2 più, per la sessione ereditata, la copia nei campi del formato 1. */
-export function datiDaScrivere(unito, vecchia = null) {
+/**
+ * Cosa si scrive nella riga: formato 2 più, finché la sessione ereditata è
+ * quella attiva (`copia`), la sua copia nei campi del formato 1. Dopo, non
+ * serve più: nessun dispositivo usa ancora la versione precedente.
+ */
+export function datiDaScrivere(unito, vecchia = null, copia = true) {
   const dati = { versione: 2, sessioni: unito.sessioni, quiz: unito.quiz };
-  if (vecchia && unito.sessioni[vecchia]) Object.assign(dati, unito.sessioni[vecchia]);
+  if (copia && vecchia && unito.sessioni[vecchia]) Object.assign(dati, unito.sessioni[vecchia]);
   return dati;
 }
 
@@ -335,7 +339,7 @@ function sessioneScaduta(e) {
  * - `sessioneVecchia`: id della sessione a cui appartengono i dati del formato 1.
  * - `avvisa`: funzione chiamata a ogni cambio di stato della sincronizzazione.
  */
-export function creaSync({ url: indirizzo, carica, applica, avvisa = () => {}, collegaAccount = () => {}, sessioneVecchia = null }) {
+export function creaSync({ url: indirizzo, carica, applica, avvisa = () => {}, collegaAccount = () => {}, sessioneVecchia = null, copiaFormato1 = true }) {
   const url = indirizzoDatabase(indirizzo);
   let client = null;
   let utente = null;
@@ -424,7 +428,7 @@ export function creaSync({ url: indirizzo, carica, applica, avvisa = () => {}, c
         const unito = unisciDati(locale, remoto ?? {}, v);
         if (improntaDati(unito, v) !== improntaDati(locale, v)) applica(unito);
         if (!remoto || remoto.versione !== 2 || improntaDati(unito, v) !== improntaDati(remoto, v)) {
-          const dati = datiDaScrivere(unito, v);
+          const dati = datiDaScrivere(unito, v, copiaFormato1);
           const r = riga
             ? await c.from(TABELLA).update({ dati, aggiornato: new Date().toISOString() }).eq('user_id', riga.user_id)
             : await c.from(TABELLA).insert({ dati });

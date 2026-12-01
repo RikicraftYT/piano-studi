@@ -3,7 +3,7 @@
 // registrano materie e argomenti con registerSubject/registerTopic (vedi
 // quiz/lib.js). Si caricano solo le banche che la sessione dichiara nel suo
 // campo "quiz"; colori e date d'esame arrivano dal file della sessione.
-import { caricaIndice, sessioneScelta, urlSessione, leggiTema, salvaTema, leggiSessioniLocali } from '../sessioni.js';
+import { caricaIndice, sessioneScelta, urlSessione, leggiTema, salvaTema, leggiSessioniLocali, migraChiavi } from '../sessioni.js';
 
 (() => {
   'use strict';
@@ -566,6 +566,7 @@ import { caricaIndice, sessioneScelta, urlSessione, leggiTema, salvaTema, leggiS
     try {
       indice = await caricaIndice();
       sessione = sessioneScelta(indice);
+      migraChiavi(indice);
       const [rp, rb] = await Promise.all([fetch(sessione.file, { cache: 'no-cache' }), fetch('quiz/banche.json', { cache: 'no-cache' })]);
       if (!rp.ok || !rb.ok) throw new Error('file mancanti');
       piano = await rp.json();

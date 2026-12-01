@@ -131,6 +131,8 @@ for (const f of file) {
   if (carico) {
     const perc = Math.round((carico.lavoro / Math.max(1, carico.disponibili)) * 100);
     console.log(`  Carico: ${ore(carico.lavoro)} di lavoro su ${ore(carico.disponibili)} disponibili fino al ${carico.fine} (${perc}%)`);
+    if (perc > 100) console.log('  ⚠ Le ore non bastano: aggiungere ore, togliere argomenti già noti ("fatto": true) o ridurre le stime.');
+    else if (perc > 90) console.log('  ⚠ Carico sopra il 90%: poco margine per imprevisti.');
     const fuori = Object.entries(carico.fuori);
     if (fuori.length) console.log(`  Non entra prima dell'esame: ${fuori.map(([m, min]) => `${m} ${ore(min)}`).join(', ')}`);
     else console.log('  Tutto il lavoro trova posto prima degli esami.');
