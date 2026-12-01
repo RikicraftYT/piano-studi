@@ -282,7 +282,7 @@ const SOGLIA_CRITICA = 0.75; // quota di ore oltre cui una scadenza è considera
  *
  * @returns {{assegnazioni: Object<string,string>, nonPianificati: string[]}}
  */
-export function pianifica(piano, blocchi, { da, saltati = [] } = {}) {
+export function pianifica(piano, blocchi, { da, saltati = [], occupati = {} } = {}) {
   const imp = piano.impostazioni ?? {};
   const maxMaterie = imp.maxMateriePerGiorno ?? 2;
   const disponibilita = creaDisponibilita(piano, saltati);
@@ -301,7 +301,9 @@ export function pianifica(piano, blocchi, { da, saltati = [] } = {}) {
   const ultimo = materie.reduce((x, m) => (fineMateria(m) > x ? fineMateria(m) : x), da);
   const giorni = [];
   for (let d = da; d < ultimo; d = addDays(d, 1)) giorni.push(d);
-  const capacita = giorni.map((d) => disponibilita(d).minuti);
+  // `occupati`: minuti già usati in un giorno da sessioni che restano dove sono
+  // (per esempio quelle già fatte oggi).
+  const capacita = giorni.map((d) => Math.max(0, disponibilita(d).minuti - (occupati[d] ?? 0)));
   const prefisso = [0];
   capacita.forEach((c, i) => prefisso.push(prefisso[i] + c));
   const capTra = (i, j) => (j > i ? prefisso[Math.min(j, giorni.length)] - prefisso[Math.max(i, 0)] : 0);

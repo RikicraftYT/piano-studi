@@ -212,9 +212,15 @@ function ricalcola(da) {
   }
 
   aggiornaDisponibilita();
+  // Le sessioni che restano dove sono (fatte, o di oggi) occupano già parte delle ore di quel giorno.
+  const occupati = {};
+  for (const [id, d] of Object.entries(tenuti)) {
+    if (d >= da) occupati[d] = (occupati[d] ?? 0) + (app.perId.get(id)?.durata ?? 0);
+  }
   const { assegnazioni, nonPianificati } = pianifica(app.piano, daPianificare, {
     da,
     saltati: app.locale.saltati,
+    occupati,
   });
 
   app.locale.snapshot = {

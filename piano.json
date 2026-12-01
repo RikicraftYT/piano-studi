@@ -19,15 +19,15 @@
         "dal": "2026-12-01",
         "al": "2026-12-22",
         "oreSettimanali": [
-          2.5,
-          2.5,
-          2.5,
-          2.5,
-          2.5,
-          2.5,
-          2.5
+          3,
+          4,
+          4,
+          3,
+          4,
+          5,
+          5
         ],
-        "nota": "Lezioni"
+        "nota": "Lezioni: ore libere dopo lezioni e faccende"
       }
     ],
     "durataBlocco": 90,
@@ -54,7 +54,13 @@
         "nota": "Capodanno"
       }
     ],
-    "eccezioni": []
+    "eccezioni": [
+      {
+        "data": "2026-12-01",
+        "ore": 6,
+        "nota": "Niente lezione"
+      }
+    ]
   },
   "materie": [
     {
@@ -851,7 +857,7 @@
       {
         "periodo": "1 – 22 dicembre",
         "titolo": "Impostare le due materie di gennaio",
-        "testo": "2,5 ore al giorno durante le lezioni (5, 12 e 13 dicembre esclusi). La maggior parte del tempo va a Elettronica ed Elettrotecnica: capitoli base, esempi svolti, primi esercizi. Le altre materie hanno qualche sessione, per stare al passo con le lezioni."
+        "testo": "Dalle 3 alle 5 ore al giorno, secondo l'orario delle lezioni (3 lunedì e giovedì, 4 martedì, mercoledì e venerdì, 5 nel weekend; 5, 12 e 13 dicembre esclusi). La maggior parte del tempo va a Elettronica ed Elettrotecnica: capitoli base, esempi svolti, primi esercizi. Le altre materie hanno qualche sessione, per stare al passo con le lezioni."
       },
       {
         "periodo": "23 – 25 dicembre",
