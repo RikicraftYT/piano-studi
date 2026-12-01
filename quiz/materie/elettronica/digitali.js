@@ -283,7 +283,7 @@ registerTopic("digitali", {
       /* ---------- generatori ---------- */
       () => { const voh = rnd(2.4, 5, 0.1), vih = rnd(1.5, 3.5, 0.1), vil = rnd(0.5, 1.5, 0.1), vol = rnd(0, 0.4, 0.1); if (voh <= vih || vil <= vol) return ["F", r`Una famiglia logica ha $V_{OH,min}=4{,}4\ \text{V}$, $V_{OL,max}=0{,}1\ \text{V}$, $V_{IH,min}=3{,}5\ \text{V}$, $V_{IL,max}=1{,}5\ \text{V}$. Quanto valgono i margini di rumore?`, r`$NM_H=0{,}9\ \text{V}$, $NM_L=1{,}4\ \text{V}$`, [r`$NM_H=1{,}4\ \text{V}$, $NM_L=0{,}9\ \text{V}$`, r`$NM_H=4{,}3\ \text{V}$, $NM_L=2{,}0\ \text{V}$`, r`$NM_H=2{,}9\ \text{V}$, $NM_L=3{,}4\ \text{V}$`], r`$NM_H=4{,}4-3{,}5$, $NM_L=1{,}5-0{,}1$ (Esercizio 11.1).`];
         const h = voh - vih, l = vil - vol; const f = (a, b) => r`$NM_H=` + u(a, r`\text{V}`) + r`$, $NM_L=` + u(b, r`\text{V}`) + "$";
-        const good = f(h, l); const bad = pick4(good, [f(l, h), f(voh - vol, vih - vil), f(voh - vil, vih - vol), f(h + 0.1, l + 0.1)]);
+        const good = f(h, l); const bad = pick4(good, [f(l, h), f(voh - vol, vih - vil), f(voh - vil, vih - vol), f(h + 0.1, l + 0.1), f(h + 0.2, l), f(h, l + 0.3)]);
         return ["F", r`Una famiglia logica ha $V_{OH,min}=${n(voh)}\ \text{V}$, $V_{OL,max}=${n(vol)}\ \text{V}$, $V_{IH,min}=${n(vih)}\ \text{V}$, $V_{IL,max}=${n(vil)}\ \text{V}$. Quanto valgono i margini di rumore?`, good, bad,
           r`$NM_H=V_{OH,min}-V_{IH,min}=${n(h)}\ \text{V}$; $NM_L=V_{IL,max}-V_{OL,max}=${n(l)}\ \text{V}$.`]; },
       () => { const voh = rnd(2.4, 4.8, 0.1), vih = rnd(1.8, 2.3, 0.1), vil = rnd(0.6, 1.5, 0.1), vol = rnd(0.1, 0.5, 0.1); const h = voh - vih, l = vil - vol; const mn = Math.min(h, l);

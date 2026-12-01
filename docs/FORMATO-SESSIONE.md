@@ -97,6 +97,7 @@ Ogni banca ha una cartella `quiz/materie/<banca>/`, con dentro `_materia.js` e u
 3. Per le materie nuove con prove a risposta multipla, creare le banche in `quiz/materie/<banca>/`, elencarle in `quiz/banche.json` e collegarle nel campo `quiz`.
 4. Eseguire i controlli:
    - `node strumenti/verifica-sessione.mjs`: forma del file, date, colori, banche e **carico** (ore necessarie contro ore disponibili);
-   - `node quiz/check.js`: domande dei quiz.
+   - `node quiz/check.js`: domande dei quiz;
+   - `node test/tutti.mjs`: tutti i controlli (motore su ogni sessione, pagina, sincronizzazione con un finto Neon, quiz, sessioni e archivio). Avvia da solo un piccolo server locale; per i test nel browser serve Playwright.
 5. Aggiungere la sessione a `sessioni/indice.json` e impostarla come `attiva`. Da quel momento la sessione precedente passa in archivio.
 6. Pubblicare. Al primo avvio ogni dispositivo apre la nuova sessione; i progressi delle sessioni passate restano dove sono.

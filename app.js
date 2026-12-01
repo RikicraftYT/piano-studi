@@ -597,7 +597,46 @@ function renderEsami() {
   }).join('');
 }
 
+/** Sessione conclusa vista dall'archivio: al posto di "Oggi", un riepilogo di com'è andata. */
+function renderRiepilogoSessione() {
+  $('#h-oggi').textContent = 'Riepilogo';
+  const perMateria = new Map([...app.materie.keys()].map((id) => [id, { minuti: 0, giorni: new Set() }]));
+  const giorni = new Set();
+  let minuti = 0;
+  for (const [k, min] of Object.entries(app.locale.ore ?? {})) {
+    const [d, id] = k.split('|');
+    const r = perMateria.get(id);
+    if (!r || !min) continue;
+    r.minuti += min;
+    r.giorni.add(d);
+    giorni.add(d);
+    minuti += min;
+  }
+  $('#oggi-riepilogo').textContent = 'Sessione conclusa';
+  const righe = [...app.materie.values()].map((m) => {
+    const r = perMateria.get(m.id);
+    const st = statMateria(m);
+    const appelli = appelliDi(m);
+    const unita = m.unita ?? 'argomenti';
+    return `
+      <li class="riepilogo__materia" style="--c:${esc(m.colore)}">
+        <span class="riepilogo__nome">${esc(m.nomeBreve ?? m.nome)}</span>
+        <span class="riepilogo__dati">${r.minuti ? `${esc(fmtDurata(r.minuti))} studiate` : 'nessuna ora registrata'} · ${st.argomentiFatti}/${st.argomenti.length} ${esc(unita)}${appelli.length ? ` · ${appelli.length > 1 ? 'appelli' : 'esame'} ${appelli.map((d) => esc(dataCorta(d))).join(', ')}` : ''}</span>
+      </li>`;
+  }).join('');
+  $('#oggi-contenuto').innerHTML = `
+    <div class="riepilogo">
+      <p class="riepilogo__totale"><span class="riepilogo__numero">${esc(fmtDurata(minuti))}</span> di studio registrate in ${giorni.size} ${giorni.size === 1 ? 'giorno' : 'giorni'}</p>
+      <ul class="riepilogo__lista">${righe}</ul>
+      <p class="suggerimento">Le ore sono quelle spuntate giorno per giorno; gli argomenti completati sono quelli segnati nell'Avanzamento.</p>
+    </div>`;
+}
+
 function renderOggi() {
+  if (app.archivio && app.oggi > app.fine) {
+    renderRiepilogoSessione();
+    return;
+  }
   const info = infoGiorno(app.oggi);
   const box = $('#oggi-contenuto');
   const parti = [];
