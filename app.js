@@ -14,7 +14,7 @@ const CHIAVE = /[?&]oggi=/.test(location.search) ? `${CHIAVE_VERA}:prova` : CHIA
 const VERSIONE_EXPORT = 1;
 const MAX_IMPORTAZIONE = 2 * 1024 * 1024; // byte
 // Si incrementa quando cambia il modo di calcolare il piano: forza un ricalcolo su tutti i dispositivi.
-const VERSIONE_MOTORE = 4;
+const VERSIONE_MOTORE = 5;
 
 const TIPI = { teoria: 'Teoria', esercizi: 'Esercizi', quiz: 'Quiz', ripasso: 'Ripasso' };
 const GIORNI_INIZIALI = ['L', 'M', 'M', 'G', 'V', 'S', 'D'];
@@ -217,26 +217,24 @@ function ricalcola(da) {
   const daPianificare = [];
 
   for (const b of app.blocchi) {
+    // Il piano dipende solo dalle ore spuntate, non dall'Avanzamento.
+    // Fuori dal piano soltanto ciò che piano.json segna come già fatto.
+    if (b.fattoIniziale) continue;
     const dPrima = prima[b.id];
-    if (fatto(b.id)) {
-      // - Già nel passato (o prima di `da`): resta dov'era.
-      // - Fatta in anticipo con una spunta: si sposta nel giorno in cui è stata
-      //   fatta, così il suo giorno torna libero per altro lavoro.
-      // - Segnata come già studiata dall'Avanzamento (valore true, senza data):
-      //   esce dal calendario.
-      const quandoFatto = typeof app.locale.fatti[b.id] === 'string' ? app.locale.fatti[b.id] : null;
-      let quando = null;
-      if (dPrima && dPrima < da) quando = dPrima;
-      else if (quandoFatto) quando = quandoFatto < (dPrima ?? '9999') ? quandoFatto : dPrima;
-      if (quando) tenuti[b.id] = quando;
+    const spuntato = !!(dPrima && app.locale.ore?.[`${dPrima}|${b.materia}`]);
+    // Giorni passati: le ore spuntate sono lavoro fatto e restano lì; il resto si ridistribuisce.
+    if (dPrima && dPrima < app.oggi) {
+      if (spuntato) tenuti[b.id] = dPrima;
+      else daPianificare.push(b);
       continue;
     }
-    if (dPrima && dPrima >= app.oggi && dPrima < da) {
+    // Da oggi fino al giorno da cui si ricalcola: resta tutto com'è.
+    if (dPrima && dPrima < da) {
       tenuti[b.id] = dPrima;
       continue;
     }
     // Le ore di oggi già spuntate restano su oggi anche in un ricalcolo da oggi.
-    if (dPrima && dPrima === app.oggi && app.locale.ore?.[`${dPrima}|${b.materia}`]) {
+    if (dPrima && dPrima === app.oggi && spuntato) {
       tenuti[b.id] = dPrima;
       continue;
     }
@@ -244,8 +242,7 @@ function ricalcola(da) {
   }
 
   aggiornaDisponibilita();
-  limitaFattePerGiorno(tenuti);
-  // Le sessioni che restano dove sono (fatte, o di oggi) occupano già parte delle ore di quel giorno.
+  // Le ore che restano dove sono (spuntate, o di oggi) occupano già parte di quel giorno.
   const occupati = {};
   for (const [id, d] of Object.entries(tenuti)) {
     if (d >= da) occupati[d] = (occupati[d] ?? 0) + (app.perId.get(id)?.durata ?? 0);
@@ -268,38 +265,6 @@ function ricalcola(da) {
   indicizza();
 }
 
-/**
- * Un giorno di oggi o futuro non può contenere più sessioni fatte delle ore che
- * ha. Se succede (per esempio argomenti segnati in blocco con una versione
- * precedente, finiti tutti su un giorno), escono dal calendario tutte le
- * sessioni di argomenti segnati per intero, poi le più avanti nel programma
- * finché il giorno rientra nelle sue ore.
- * Restano comunque fatte: cambia solo dove compaiono.
- */
-function limitaFattePerGiorno(tenuti) {
-  const perGiorno = new Map();
-  for (const [id, d] of Object.entries(tenuti)) {
-    if (d < app.oggi || !fatto(id)) continue;
-    if (!perGiorno.has(d)) perGiorno.set(d, []);
-    perGiorno.get(d).push(app.perId.get(id));
-  }
-  const intero = (b) => !!b.argomento && app.blocchi
-    .filter((x) => x.materia === b.materia && x.argomento === b.argomento)
-    .every((x) => fatto(x.id));
-  for (const [d, lista] of perGiorno) {
-    const ore = app.disponibilita(d).minuti;
-    let tot = lista.reduce((t, b) => t + b.durata, 0);
-    if (tot <= ore) continue;
-    lista.sort((a, b) => (Number(intero(b)) - Number(intero(a))) || (b.ordine - a.ordine));
-    for (const b of lista) {
-      // Gli argomenti segnati per intero escono tutti; il resto solo finché serve.
-      if (tot <= ore && !intero(b)) break;
-      delete tenuti[b.id];
-      tot -= b.durata;
-    }
-  }
-}
-
 function indicizza() {
   const perGiorno = new Map();
   const ass = app.locale.snapshot?.assegnazioni ?? {};
@@ -320,32 +285,6 @@ function indicizza() {
 }
 
 const sessioniDel = (data) => app.perGiorno.get(data) ?? [];
-
-/**
- * Dopo aver segnato qualcosa come fatto (o da fare), decide se ripianificare.
- * Si ricalcola da domani, così la lista di oggi resta com'è, quando:
- * - c'è lavoro rimasto fuori dal piano (le ore liberate possono accoglierlo);
- * - una sessione di un giorno futuro è stata fatta in anticipo (il suo posto si libera);
- * - qualcosa è tornato "da fare" e non ha un giorno;
- * - `sempre` (argomento segnato tutto insieme dall'Avanzamento).
- * Restituisce true se il piano è stato ricalcolato.
- */
-function ripianificaDopoSpunte(ids, { sempre = false } = {}) {
-  const ass = app.locale.snapshot?.assegnazioni ?? {};
-  const fuori = (app.locale.snapshot?.nonPianificati ?? []).some((id) => app.perId.has(id) && !fatto(id));
-  const anticipo = ids.some((id) => fatto(id) && ass[id] > app.oggi);
-  if (!sempre && !fuori && !anticipo && !ciSonoBlocchiOrfani()) return false;
-  ricalcola(maxISO(app.inizio, addDays(app.oggi, 1)));
-  return true;
-}
-
-/** Vero se qualche blocco da fare non ha un giorno nel piano (es. argomento appena tolto dai "fatti"). */
-function ciSonoBlocchiOrfani() {
-  const ass = app.locale.snapshot?.assegnazioni ?? {};
-  const nonPian = new Set(app.locale.snapshot?.nonPianificati ?? []);
-  // Il ripasso prima di un appello intermedio è facoltativo: se non trova posto non conta.
-  return app.blocchi.some((b) => b.fase !== 'preappello' && !fatto(b.id) && !ass[b.id] && !nonPian.has(b.id));
-}
 
 /**
  * Le ore di un giorno raggruppate per materia: è questo che si vede e si spunta.
@@ -396,10 +335,6 @@ function oreStudiate(materia) {
     if (chiave.endsWith(`|${materia}`)) tot += min;
   }
   return tot;
-}
-
-function quandoPianificato(id) {
-  return app.locale.snapshot?.assegnazioni?.[id] ?? null;
 }
 
 /* =========================================================================
@@ -580,7 +515,7 @@ function renderAvvisi() {
 
   // Contano solo le materie con un appello ancora davanti: dopo l'ultimo esame non ha senso avvisare.
   const nonPian = (app.locale.snapshot?.nonPianificati ?? [])
-    .filter((id) => app.perId.has(id) && !fatto(id) && materiaAperta(app.perId.get(id).materia));
+    .filter((id) => app.perId.has(id) && materiaAperta(app.perId.get(id).materia));
   if (nonPian.length && app.oggi < app.fine) {
     const perMateria = new Map();
     for (const id of nonPian) {
@@ -599,7 +534,7 @@ function renderAvvisi() {
     const sintesi = b.mancano > 0
       ? `<p>Restano <strong>${fmtDurata(b.lavoro)}</strong> di studio e hai <strong>${fmtDurata(b.ore)}</strong> fino all'ultimo esame: mancano circa <strong>${fmtDurata(b.mancano)}</strong>.</p>`
       : '<p>Le ore in totale basterebbero, ma alcune sessioni non trovano posto prima del loro esame.</p>';
-    avvisi.push(`<div class="avviso avviso--attenzione">${ICONE.avviso}<div><p><strong>Il tempo non basta per tutto.</strong></p>${sintesi}<p class="avviso__nota">Per ora restano fuori dal calendario:</p><ul class="avviso__lista">${righe.join('')}</ul><p class="avviso__nota">Segna come fatti gli argomenti che hai già studiato, aggiungi ore o libera qualche giorno.</p></div></div>`);
+    avvisi.push(`<div class="avviso avviso--attenzione">${ICONE.avviso}<div><p><strong>Il tempo non basta per tutto.</strong></p>${sintesi}<p class="avviso__nota">Per ora restano fuori dal calendario:</p><ul class="avviso__lista">${righe.join('')}</ul><p class="avviso__nota">Aggiungi ore o libera qualche giorno; se una parte del programma la sai già, toglierla dal piano alleggerisce il carico.</p></div></div>`);
   }
 
   const html = avvisi.join('');
@@ -635,9 +570,11 @@ function bilancio() {
   const fuori = new Set(app.locale.snapshot?.nonPianificati ?? []);
   let lavoro = 0;
   for (const b of app.blocchi) {
-    if (fatto(b.id) || !materiaAperta(b.materia)) continue;
-    if (b.fase === 'preappello') continue;
-    if (ass[b.id] || fuori.has(b.id)) lavoro += b.durata;
+    if (b.fattoIniziale || !materiaAperta(b.materia) || b.fase === 'preappello') continue;
+    const d = ass[b.id];
+    if (d && d < app.oggi) continue; // ore passate (spuntate): già fatte
+    if (d && app.locale.ore?.[`${d}|${b.materia}`]) continue; // spuntate oggi
+    if (d || fuori.has(b.id)) lavoro += b.durata;
   }
   let ore = 0;
   for (let d = maxISO(app.oggi, app.inizio); d < app.fine; d = addDays(d, 1)) ore += app.disponibilita(d).minuti;
@@ -697,7 +634,7 @@ function renderOggi() {
 
   if (info.sessioni.length) {
     parti.push(`<ul class="sessioni">${info.sessioni.map(htmlQuota).join('')}</ul>`);
-    parti.push('<p class="suggerimento quota__aiuto">Dentro le ore scegli tu cosa studiare. Quando finisci un argomento, segnalo in Avanzamento: il piano ricalcola le ore dei prossimi giorni.</p>');
+    parti.push('<p class="suggerimento quota__aiuto">Dentro le ore scegli tu cosa studiare. Spunta la materia quando hai fatto le ore: se salti, le ore si ridistribuiscono da domani.</p>');
     if (info.fatte.length === info.sessioni.length) {
       parti.push('<p class="complimenti">Tutto fatto per oggi.</p>');
     }
@@ -848,11 +785,9 @@ function renderAvanzamento() {
       ${parte && gruppi.size > 1 ? `<li class="argomenti__parte">${esc(parte)}</li>` : ''}
       ${voci.map((x) => {
         const stato = x.fatto ? 'fatto' : x.inCorso ? 'in-corso' : 'da-fare';
-        const prossimo = x.blocchi.find((b) => !fatto(b.id));
-        const quando = prossimo ? quandoPianificato(prossimo.id) : null;
-        let meta = fmtDurata(x.minuti);
-        if (x.fatto) meta += ' · fatto';
-        else if (quando) meta += ` · ${dataMedia(quando)}`;
+        // Solo la stima delle ore: l'Avanzamento non è legato al calendario.
+        let meta = `circa ${fmtDurata(x.minuti)}`;
+        if (x.fatto) meta = 'fatto';
         const inArrivo = x.a.disponibileDal && x.a.disponibileDal > app.oggi;
         return `
           <li>
@@ -878,7 +813,7 @@ function renderAvanzamento() {
           </span>
           ${parti}
         </summary>
-        <p class="mat__aiuto">Tocca un argomento quando l'hai finito (o per toglierlo): il piano ricalcola le ore che restano.</p>
+        <p class="mat__aiuto">Tocca un argomento quando l'hai finito (o per toglierlo). Serve solo a te per tenere traccia: le ore del piano non cambiano.</p>
         <ul class="argomenti">${lista}</ul>
       </details>`;
   }).join('');
@@ -1447,8 +1382,11 @@ function toggleArgomento(materiaId, argomentoId) {
   const tutti = blocchi.every((b) => fatto(b.id));
   for (const b of blocchi) impostaFatto(b.id, !tutti, { giaStudiato: true });
   salvaLocale();
-  ripianificaDopoSpunte(blocchi.map((b) => b.id), { sempre: true });
-  renderTutto();
+  // Solo tracciamento: il piano e le ore non cambiano.
+  conFocus(() => {
+    renderAvanzamento();
+    renderEsami();
+  });
   const a = (m.argomenti ?? []).find((x) => x.id === argomentoId);
   toast(`${tutti ? 'Da fare' : 'Fatto'}: ${a?.titolo ?? ''}`, {
     azione: 'Annulla',
