@@ -20,4 +20,7 @@ CREATE POLICY propri_progressi ON progressi
   USING (auth.user_id() = user_id)
   WITH CHECK (auth.user_id() = user_id);
 
+-- Permessi per gli utenti collegati (servono anche se in console non è stato
+-- spuntato «Grant public schema access»; se lo era, non fanno danni).
+GRANT USAGE ON SCHEMA public TO authenticated;
 GRANT SELECT, INSERT, UPDATE ON progressi TO authenticated;
