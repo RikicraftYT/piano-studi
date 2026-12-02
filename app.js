@@ -35,6 +35,8 @@ const ICONE = {
   sole: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>'),
   luna: svg('<path d="M20.5 13.4A8.5 8.5 0 1 1 10.6 3.5a6.6 6.6 0 0 0 9.9 9.9z"/>'),
   auto: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/>'),
+  matita: svg('<path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M14.5 7.5l3 3"/>'),
+  piu: svg('<path d="M12 5v14M5 12h14"/>'),
   regola: svg('<path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/>'),
   sx: svg('<path d="M14.5 18 8.5 12l6-6"/>'),
   dx: svg('<path d="M9.5 18l6-6-6-6"/>'),
@@ -224,30 +226,66 @@ function aggiornaDisponibilita() {
  * - I blocchi non fatti tra oggi e `da` restano dove sono.
  * - Tutto il resto (compresi quelli rimasti indietro) viene ridistribuito.
  */
+/**
+ * Lavoro già fatto, materia per materia: i minuti registrati (spunte o ore
+ * inserite a mano, fino a oggi) coprono i blocchi della materia nell'ordine in
+ * cui erano in calendario. Così le ore in più tolgono lavoro dai giorni dopo e
+ * quelle in meno lo lasciano da fare. Restituisce id del blocco → giorno.
+ */
+function blocchiFatti(prima) {
+  const registro = new Map(); // materia → { minuti, ultimo giorno }
+  for (const [k, min] of Object.entries(app.locale.ore ?? {})) {
+    const [d, m] = k.split('|');
+    if (!min || d > app.oggi) continue;
+    const r = registro.get(m) ?? { minuti: 0, ultimo: d };
+    r.minuti += min;
+    if (d > r.ultimo) r.ultimo = d;
+    registro.set(m, r);
+  }
+  const fatti = {};
+  for (const [m, r] of registro) {
+    const propri = app.blocchi
+      .filter((b) => b.materia === m && !b.fattoIniziale)
+      .sort((x, y) => (prima[x.id] ?? '9999').localeCompare(prima[y.id] ?? '9999') || x.ordine - y.ordine);
+    let resto = r.minuti;
+    for (const b of propri) {
+      if (b.durata > resto) break;
+      resto -= b.durata;
+      const d = prima[b.id];
+      // Un blocco previsto più avanti (o non in calendario) e già coperto va sull'ultimo giorno di studio.
+      fatti[b.id] = d && d <= app.oggi ? d : r.ultimo;
+    }
+  }
+  return fatti;
+}
+
 function ricalcola(da) {
   const prima = app.locale.snapshot?.assegnazioni ?? {};
   const tenuti = {};
   const daPianificare = [];
+  const fatti = blocchiFatti(prima);
 
   for (const b of app.blocchi) {
-    // Il piano dipende solo dalle ore spuntate, non dall'Avanzamento.
+    // Il piano dipende solo dalle ore registrate, non dall'Avanzamento.
     // Fuori dal piano soltanto ciò che piano.json segna come già fatto.
     if (b.fattoIniziale) continue;
+    if (fatti[b.id]) {
+      tenuti[b.id] = fatti[b.id];
+      continue;
+    }
     const dPrima = prima[b.id];
-    const spuntato = !!(dPrima && app.locale.ore?.[`${dPrima}|${b.materia}`]);
-    // Giorni passati: le ore spuntate sono lavoro fatto e restano lì; il resto si ridistribuisce.
+    // Giorni passati: ciò che non è stato fatto si ridistribuisce.
     if (dPrima && dPrima < app.oggi) {
-      if (spuntato) tenuti[b.id] = dPrima;
-      else daPianificare.push(b);
+      daPianificare.push(b);
+      continue;
+    }
+    // Oggi, per una materia di cui hai già registrato le ore: quello che resta va avanti.
+    if (dPrima === app.oggi && app.locale.ore?.[`${dPrima}|${b.materia}`]) {
+      daPianificare.push(b);
       continue;
     }
     // Da oggi fino al giorno da cui si ricalcola: resta tutto com'è.
     if (dPrima && dPrima < da) {
-      tenuti[b.id] = dPrima;
-      continue;
-    }
-    // Le ore di oggi già spuntate restano su oggi anche in un ricalcolo da oggi.
-    if (dPrima && dPrima === app.oggi && spuntato) {
       tenuti[b.id] = dPrima;
       continue;
     }
@@ -336,7 +374,20 @@ function quoteDel(data) {
     q.durata += b.durata;
     q.blocchi.push(b);
   }
+  // Oggi: anche le materie studiate fuori programma (ore inserite a mano).
+  if (data === app.oggi) {
+    for (const [chiave, min] of Object.entries(app.locale.ore ?? {})) {
+      const [d, materia] = chiave.split('|');
+      if (d !== data || !min || per.has(materia) || !app.materie.has(materia)) continue;
+      per.set(materia, { chiave, data, materia, durata: 0, blocchi: [], fuoriProgramma: true });
+    }
+  }
   for (const q of per.values()) {
+    q.previsti = q.durata;
+    // Se hai registrato le ore, vale quello che hai fatto davvero.
+    const reg = app.locale.ore?.[q.chiave];
+    if (reg) q.durata = reg;
+    if (q.fuoriProgramma) { q.fase = 'studio'; q.descrizione = 'Fuori programma'; continue; }
     const fasi = new Set(q.blocchi.map((b) => b.fase));
     const soloRipasso = [...fasi].every((f) => f !== 'studio');
     q.fase = soloRipasso ? 'ripasso' : 'studio';
@@ -412,18 +463,26 @@ function htmlQuota(q) {
   const passato = q.data < app.oggi;
   const futuro = q.data > app.oggi;
   const idInput = `q-${q.chiave.replace(/[^a-z0-9]/gi, '-')}-${Math.random().toString(36).slice(2, 7)}`;
-  const nota = futuro ? 'Si spunta il giorno stesso' : passato ? 'Fatto' : q.descrizione;
+  const diversa = ok && q.previsti && q.durata !== q.previsti;
+  let nota = futuro ? 'Si spunta il giorno stesso' : passato ? 'Fatto' : q.descrizione;
+  if (diversa && !passato) nota = `${q.descrizione} · previste ${fmtDurata(q.previsti)}`;
+  // Oggi e i giorni passati: la durata si tocca per scrivere quanto hai studiato davvero.
+  const modificabile = !futuro && !app.archivio && q.data >= app.inizio;
+  const ore = modificabile
+    ? `<button class="quota__ore quota__modifica" type="button" data-azione="modifica-ore" data-chiave="${esc(q.chiave)}" data-previsti="${q.previsti ?? 0}" aria-label="Ore di ${esc(m.nomeBreve ?? m.nome)}: ${esc(fmtDurata(q.durata))}. Tocca per scrivere quanto hai studiato">${fmtDurata(q.durata)}${ICONE.matita}</button>`
+    : '';
   return `
-    <li class="sessione quota${ok ? ' sessione--fatta' : ''}${futuro ? ' quota--futura' : ''}" style="--c:${esc(m.colore)}">
-      <input class="sessione__input" type="checkbox" id="${idInput}" data-ore="${esc(q.chiave)}" data-minuti="${q.durata}"${ok ? ' checked' : ''}${futuro || app.archivio ? ' disabled' : ''}>
+    <li class="sessione quota${ok ? ' sessione--fatta' : ''}${futuro ? ' quota--futura' : ''}${modificabile ? ' quota--modificabile' : ''}" style="--c:${esc(m.colore)}">
+      <input class="sessione__input" type="checkbox" id="${idInput}" data-ore="${esc(q.chiave)}" data-minuti="${q.previsti || q.durata}"${ok ? ' checked' : ''}${futuro || app.archivio ? ' disabled' : ''}>
       <label class="sessione__etichetta" for="${idInput}">
         <span class="spunta" aria-hidden="true">${ICONE.spunta}</span>
         <span class="sessione__testo">
           <span class="sessione__titolo"><span class="pallino" aria-hidden="true"></span> ${esc(m.nomeBreve ?? m.nome)}</span>
           <span class="sessione__meta">${esc(futuro ? q.descrizione : nota)}</span>
         </span>
-        <span class="quota__ore">${fmtDurata(q.durata)}</span>
+        ${modificabile ? '' : `<span class="quota__ore">${fmtDurata(q.durata)}</span>`}
       </label>
+      ${ore}
     </li>`;
 }
 
@@ -652,7 +711,8 @@ function renderOggi() {
 
   if (info.sessioni.length) {
     parti.push(`<ul class="sessioni">${info.sessioni.map(htmlQuota).join('')}</ul>`);
-    parti.push('<p class="suggerimento quota__aiuto">Dentro le ore scegli tu cosa studiare. Spunta la materia quando hai fatto le ore: se salti, le ore si ridistribuiscono da domani.</p>');
+    parti.push(htmlAggiungiOre(app.oggi));
+    parti.push('<p class="suggerimento quota__aiuto">Dentro le ore scegli tu cosa studiare. Spunta la materia quando hai fatto le ore, o tocca la durata per scrivere quanto hai studiato davvero: il resto del piano si adatta.</p>');
     if (info.fatte.length === info.sessioni.length) {
       parti.push('<p class="complimenti">Tutto fatto per oggi.</p>');
     }
@@ -665,6 +725,7 @@ function renderOggi() {
     else if (app.oggi > app.fine) msg = 'La sessione d\'esami è conclusa.';
     else msg = 'Niente in programma oggi: giorno libero.';
     if (msg) parti.push(`<p class="vuoto">${msg}</p>`);
+    if (app.oggi >= app.inizio && app.oggi <= app.fine) parti.push(htmlAggiungiOre(app.oggi));
 
     const prossimo = prossimoGiornoDiStudio(app.oggi);
     if (prossimo && !(info.esami.length && diffDays(app.oggi, prossimo) > 1)) {
@@ -1387,6 +1448,89 @@ function ripristinaStato(prima, messaggio, { tieniSpunte = false } = {}) {
   if (messaggio) toast(messaggio);
 }
 
+/* ---------- Ore studiate davvero ---------- */
+
+const MAX_ORE_GIORNO = 12 * 60;
+const modOre = { chiave: '', giorno: '', materia: '', minuti: 0, previsti: 0, nuova: false };
+
+/** Pulsante "Aggiungi ore" sotto le materie del giorno. */
+function htmlAggiungiOre(giorno) {
+  if (app.archivio) return '';
+  return `<button class="testo-btn quota__aggiungi" type="button" data-azione="aggiungi-ore" data-giorno="${esc(giorno)}">${ICONE.piu}<span>Aggiungi ore di un'altra materia</span></button>`;
+}
+
+/** Apre la finestra per scrivere quante ore hai studiato (una materia del giorno, o una nuova). */
+function apriOre({ chiave = '', giorno = '', previsti = 0 }) {
+  const nuova = !chiave;
+  const [d, materia] = nuova ? [giorno, ''] : chiave.split('|');
+  Object.assign(modOre, { chiave, giorno: d, materia, previsti, nuova, minuti: nuova ? 60 : (app.locale.ore?.[chiave] ?? previsti) });
+  const m = app.materie.get(materia);
+  const oggi = d === app.oggi;
+  $('#do-titolo').textContent = nuova ? 'Aggiungi ore' : `${m?.nomeBreve ?? m?.nome ?? ''}${oggi ? ', oggi' : `, ${dataLunga(d).toLowerCase()}`}`;
+  const materie = [...app.materie.values()];
+  $('#do-corpo').innerHTML = `
+    ${nuova ? `
+      <label class="campo"><span class="campo__etichetta">Materia</span>
+        <select id="do-materia">${materie.map((x) => `<option value="${esc(x.id)}">${esc(x.nomeBreve ?? x.nome)}</option>`).join('')}</select>
+      </label>` : ''}
+    <p class="imp__testo">${nuova ? 'Quanto hai studiato' : 'Quanto hai studiato davvero'}${oggi ? ' oggi' : ' quel giorno'}?${previsti ? ` Erano previste ${esc(fmtDurata(previsti))}.` : ''}</p>
+    <div class="ore-scelta" role="group" aria-label="Ore studiate">
+      <button class="icona-btn" type="button" data-azione="ore-passo" data-passo="-15" aria-label="15 minuti in meno">−</button>
+      <output id="do-valore" class="ore-scelta__valore" aria-live="polite"></output>
+      <button class="icona-btn" type="button" data-azione="ore-passo" data-passo="15" aria-label="15 minuti in più">+</button>
+    </div>
+    <div class="ore-rapide">
+      ${previsti ? `<button class="chip-btn" type="button" data-azione="ore-imposta" data-minuti="${previsti}">Come previsto</button>` : ''}
+      ${[60, 120, 180, 240].map((x) => `<button class="chip-btn" type="button" data-azione="ore-imposta" data-minuti="${x}">${x / 60}h</button>`).join('')}
+      ${nuova ? '' : '<button class="chip-btn" type="button" data-azione="ore-imposta" data-minuti="0">Niente</button>'}
+    </div>
+    <p class="suggerimento">Le ore in più tolgono lavoro dai prossimi giorni di questa materia; quelle che mancano vengono ridistribuite.</p>
+    <div class="azioni"><button class="btn btn--primario" type="button" data-azione="ore-salva">Salva</button></div>`;
+  mostraOre();
+  apriDialogo($('#dialogo-ore'));
+}
+
+function mostraOre() {
+  const v = $('#do-valore');
+  if (v) v.textContent = modOre.minuti ? fmtDurata(modOre.minuti) : 'niente';
+}
+
+function cambiaOre(passo, valore) {
+  const min = modOre.nuova ? 15 : 0;
+  modOre.minuti = Math.max(min, Math.min(MAX_ORE_GIORNO, valore ?? modOre.minuti + passo));
+  mostraOre();
+}
+
+function salvaOre() {
+  if (modOre.nuova) modOre.materia = $('#do-materia')?.value ?? '';
+  if (!app.materie.has(modOre.materia)) return;
+  const chiave = `${modOre.giorno}|${modOre.materia}`;
+  const primaMin = app.locale.ore?.[chiave] ?? 0;
+  const primaSnap = JSON.parse(JSON.stringify(app.locale.snapshot));
+  const m = app.materie.get(modOre.materia);
+  app.locale.ore ??= {};
+  if (modOre.minuti > 0) app.locale.ore[chiave] = modOre.minuti;
+  else delete app.locale.ore[chiave];
+  segna(`o:${chiave}`);
+  // Il lavoro fatto cambia: si ridistribuisce da domani (oggi resta com'è).
+  ricalcola(maxISO(app.inizio, addDays(app.oggi, 1)));
+  chiudiDialogo($('#dialogo-ore'));
+  renderTutto();
+  const testo = modOre.minuti ? `${m.nomeBreve ?? m.nome}: ${fmtDurata(modOre.minuti)} registrate.` : `${m.nomeBreve ?? m.nome}: ore tolte.`;
+  toast(`${testo} Il piano si è adattato.`, {
+    azione: 'Annulla',
+    onAzione: () => {
+      if (primaMin) app.locale.ore[chiave] = primaMin;
+      else delete app.locale.ore[chiave];
+      segna(`o:${chiave}`);
+      app.locale.snapshot = primaSnap;
+      salvaLocale();
+      indicizza();
+      renderTutto();
+    },
+  });
+}
+
 function saltaGiorno(data) {
   const prima = copiaStato();
   if (!app.locale.saltati.includes(data)) app.locale.saltati.push(data);
@@ -1460,7 +1604,7 @@ function applicaTema() {
   for (const meta of $$('meta[name="theme-color"]')) meta.setAttribute('content', scuro ? '#0e1420' : '#f4f0e8');
 }
 
-const AZIONI_DI_MODIFICA = new Set(['salta', 'ripristina', 'ricalcola', 'argomento', 'importa-file', 'importa-codice', 'azzera']);
+const AZIONI_DI_MODIFICA = new Set(['salta', 'ripristina', 'ricalcola', 'argomento', 'importa-file', 'importa-codice', 'azzera', 'modifica-ore', 'aggiungi-ore', 'ore-salva']);
 
 async function gestisciAzione(el, evento) {
   const azione = el.dataset.azione;
@@ -1469,6 +1613,14 @@ async function gestisciAzione(el, evento) {
     return;
   }
   switch (azione) {
+    case 'modifica-ore':
+      evento?.preventDefault();
+      apriOre({ chiave: el.dataset.chiave, previsti: Number(el.dataset.previsti) || 0 });
+      break;
+    case 'aggiungi-ore': apriOre({ giorno: el.dataset.giorno }); break;
+    case 'ore-passo': cambiaOre(Number(el.dataset.passo)); break;
+    case 'ore-imposta': cambiaOre(null, Number(el.dataset.minuti)); break;
+    case 'ore-salva': salvaOre(); break;
     case 'salta': saltaGiorno(el.dataset.giorno); break;
     case 'ripristina': ripristinaGiorno(el.dataset.giorno); break;
     case 'ricalcola': ricalcolaDaOggi(); break;
