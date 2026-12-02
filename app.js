@@ -832,6 +832,90 @@ function htmlEsiti(m) {
   return righe ? `<div class="esame__esiti">${righe}</div>` : '';
 }
 
+/* ---------- Andamento ----------
+ * Solo numeri utili, senza allarmi: le ore della settimana in corso giorno per
+ * giorno (fatte rispetto a quelle disponibili), come si sono divise tra le
+ * materie, e da quanti giorni di fila segui il piano.
+ */
+function minutiRegistrati(data) {
+  const per = new Map();
+  for (const [k, min] of Object.entries(app.locale.ore ?? {})) {
+    const [d, m] = k.split('|');
+    if (d === data && min && app.materie.has(m)) per.set(m, (per.get(m) ?? 0) + min);
+  }
+  return per;
+}
+
+/** Giorni di studio di fila (fino a ieri, più oggi se già fatto) in cui hai fatto almeno l'85% delle ore disponibili. */
+function giorniDiFila() {
+  let n = 0;
+  const oggiFatto = (() => {
+    const disp = app.disponibilita(app.oggi).minuti;
+    const fatto = [...minutiRegistrati(app.oggi).values()].reduce((s, x) => s + x, 0);
+    return disp > 0 && fatto >= disp * 0.85;
+  })();
+  if (oggiFatto) n++;
+  for (let d = addDays(app.oggi, -1), passi = 0; d >= app.inizio && passi < 400; d = addDays(d, -1), passi++) {
+    const disp = app.disponibilita(d).minuti;
+    if (!disp) continue; // giorni senza studio (non disponibile, saltato, esame) non interrompono la serie
+    const fatto = [...minutiRegistrati(d).values()].reduce((s, x) => s + x, 0);
+    if (fatto >= disp * 0.85) n++;
+    else break;
+  }
+  return n;
+}
+
+function renderAndamento() {
+  const box = $('#andamento');
+  if (!box) return;
+  const sezione = box.closest('.sezione');
+  if (app.archivio || app.oggi < app.inizio || app.oggi > app.fine) { sezione.hidden = true; return; }
+  sezione.hidden = false;
+  const lun = lunediDi(app.oggi);
+  const giorni = Array.from({ length: 7 }, (_, i) => addDays(lun, i));
+  const perMateria = new Map();
+  let fatte = 0, dispFinora = 0, dispSett = 0, maxGiorno = 60;
+  const righe = giorni.map((d) => {
+    const disp = d >= app.inizio && d <= app.fine ? app.disponibilita(d).minuti : 0;
+    const reg = minutiRegistrati(d);
+    const tot = [...reg.values()].reduce((s, x) => s + x, 0);
+    for (const [m, x] of reg) perMateria.set(m, (perMateria.get(m) ?? 0) + x);
+    fatte += tot;
+    dispSett += disp;
+    if (d <= app.oggi) dispFinora += disp;
+    maxGiorno = Math.max(maxGiorno, disp, tot);
+    return { d, disp, tot, reg };
+  });
+  const colonne = righe.map(({ d, disp, tot, reg }) => {
+    const h = (x) => `${Math.round((x / maxGiorno) * 100)}%`;
+    const pezzi = [...reg].map(([m, x]) => `<i style="--c:${esc(app.materie.get(m).colore)};height:${h(x)}"></i>`).join('');
+    const futuro = d > app.oggi;
+    return `<div class="and-giorno${d === app.oggi ? ' and-giorno--oggi' : ''}${futuro ? ' and-giorno--futuro' : ''}" title="${esc(dataLunga(d))}: ${esc(fmtDurata(tot))} su ${esc(fmtDurata(disp))}">
+      <div class="and-giorno__colonna"><span class="and-giorno__disp" style="height:${h(disp)}"></span><span class="and-giorno__fatto">${pezzi}</span></div>
+      <span class="and-giorno__nome">${GIORNI_INIZIALI[weekday(d)]}</span>
+      <span class="and-giorno__ore">${tot ? esc(fmtDurataBreve(tot)) : futuro ? '' : '–'}</span>
+    </div>`;
+  }).join('');
+  const totMat = [...perMateria.values()].reduce((s, x) => s + x, 0) || 1;
+  const barra = [...perMateria].sort((a, b) => b[1] - a[1]).map(([m, x]) => {
+    const mm = app.materie.get(m);
+    return `<span class="vista__pezzo vista__pezzo--fatto" style="--c:${esc(mm.colore)};flex-grow:${x}" title="${esc(mm.nomeBreve ?? mm.nome)} · ${esc(fmtDurata(x))}"></span>`;
+  }).join('');
+  const legenda = [...perMateria].sort((a, b) => b[1] - a[1]).map(([m, x]) => {
+    const mm = app.materie.get(m);
+    return `<li style="--c:${esc(mm.colore)}"><span class="pallino" aria-hidden="true"></span>${esc(mm.nomeBreve ?? mm.nome)} <span class="and-legenda__ore">${esc(fmtDurata(x))}</span></li>`;
+  }).join('');
+  const fila = giorniDiFila();
+  $('#andamento-nota').textContent = `${fmtDurata(fatte)} su ${fmtDurata(dispFinora)} finora`;
+  box.innerHTML = `
+    <div class="and-settimana" role="img" aria-label="Ore studiate ogni giorno di questa settimana rispetto a quelle disponibili">${colonne}</div>
+    <div class="and-dati">
+      <p class="and-dato"><span class="and-dato__num">${esc(fmtDurata(fatte))}</span><span>studiate questa settimana, su ${esc(fmtDurata(dispSett))} disponibili</span></p>
+      <p class="and-dato"><span class="and-dato__num">${fila}</span><span>${fila === 1 ? 'giorno' : 'giorni'} di fila con le ore del piano fatte</span></p>
+    </div>
+    ${perMateria.size ? `<div class="vista__barra">${barra}</div><ul class="and-legenda">${legenda}</ul>` : '<p class="vista__nota">Spunta le materie o scrivi le ore che fai: qui vedrai come vanno le settimane.</p>'}`;
+}
+
 /** Sessione conclusa vista dall'archivio: al posto di "Oggi", un riepilogo di com'è andata. */
 function renderRiepilogoSessione() {
   $('#h-oggi').textContent = 'Riepilogo';
@@ -1128,9 +1212,26 @@ function renderMetodo() {
       <ul>${m.metodo.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
     </details>`).join('');
 
+  // In vista solo la fase in corso (e la prossima, in una riga); il resto si apre quando serve.
+  const ora = fasi[attuale] ?? fasi[0];
+  const dopo = fasi[(attuale < 0 ? 0 : attuale) + 1];
+  const htmlOra = ora ? `
+    <div class="fase-ora">
+      <p class="fase-ora__periodo">${attuale >= 0 ? 'Ora' : 'Si comincia'} · ${esc(ora.periodo)}</p>
+      <p class="fase-ora__titolo">${esc(ora.titolo)}</p>
+      <p class="fase-ora__testo">${esc(ora.testo)}</p>
+      ${dopo ? `<p class="fase-ora__dopo">Poi, ${esc(dopo.periodo)}: <strong>${esc(dopo.titolo)}</strong></p>` : ''}
+    </div>` : '';
+
   box.innerHTML = `
-    <div>${htmlFasi}</div>
-    <div class="metodi">${htmlMaterie}${htmlConsigli}</div>`;
+    ${htmlOra}
+    <details class="metodo-altro"${app.metodoAperto ? ' open' : ''}>
+      <summary><span>Tutte le fasi, i consigli e il metodo per materia</span></summary>
+      <div class="metodo-altro__corpo">
+        <div>${htmlFasi}</div>
+        <div class="metodi">${htmlMaterie}${htmlConsigli}</div>
+      </div>
+    </details>`;
 }
 
 const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
@@ -1280,6 +1381,7 @@ function renderTuttoSubito() {
   renderEsami();
   renderOggi();
   renderSettimana();
+  renderAndamento();
   renderAvanzamento();
   renderMetodo();
   renderLegenda();
@@ -1302,6 +1404,7 @@ function aggiornaDopoSpunta() {
   renderCalendario();
   // Settimana: ridisegno solo le celle, il dettaglio resta com'è (checkbox già sincronizzate sopra).
   renderSettimana();
+  renderAndamento();
   aggiornaRiepiloghi();
   const tuttoFatto = $('#oggi-contenuto .complimenti');
   const info = infoGiorno(app.oggi);
@@ -1651,16 +1754,26 @@ function htmlAggiungiOre(giorno) {
 function apriOre({ chiave = '', giorno = '', previsti = 0 }) {
   const nuova = !chiave;
   const [d, materia] = nuova ? [giorno, ''] : chiave.split('|');
-  Object.assign(modOre, { chiave, giorno: d, materia, previsti, nuova, minuti: nuova ? 60 : (app.locale.ore?.[chiave] ?? previsti) });
+  // Per una materia nuova si propone la prima che oggi non è già in elenco (e non è chiusa).
+  const giaOggi = new Set(quoteDel(d).map((q) => q.materia));
+  const scelte = [...app.materie.values()].filter((x) => !materiaChiusa(x));
+  const proposta = nuova ? (scelte.find((x) => !giaOggi.has(x.id)) ?? scelte[0])?.id ?? '' : materia;
+  Object.assign(modOre, { chiave, giorno: d, materia: proposta, previsti, nuova, minuti: nuova ? 60 : (app.locale.ore?.[chiave] ?? previsti) });
   const m = app.materie.get(materia);
   const oggi = d === app.oggi;
   $('#do-titolo').textContent = nuova ? 'Aggiungi ore' : `${m?.nomeBreve ?? m?.nome ?? ''}${oggi ? ', oggi' : `, ${dataLunga(d).toLowerCase()}`}`;
-  const materie = [...app.materie.values()];
   $('#do-corpo').innerHTML = `
     ${nuova ? `
-      <label class="campo"><span class="campo__etichetta">Materia</span>
-        <select id="do-materia">${materie.map((x) => `<option value="${esc(x.id)}">${esc(x.nomeBreve ?? x.nome)}</option>`).join('')}</select>
-      </label>` : ''}
+      <p class="campo__etichetta">Materia</p>
+      <div class="scelta-materia" role="radiogroup" aria-label="Materia">
+        ${scelte.map((x) => {
+    const gia = app.locale.ore?.[`${d}|${x.id}`];
+    return `<button class="scelta-materia__voce" type="button" role="radio" aria-checked="${x.id === proposta}" data-azione="ore-materia" data-materia="${esc(x.id)}" style="--c:${esc(x.colore)}">
+            <span class="scelta-materia__nome">${esc(x.nomeBreve ?? x.nome)}</span>
+            <span class="scelta-materia__nota">${gia ? `${esc(fmtDurata(gia))} già segnate` : giaOggi.has(x.id) ? 'in programma oggi' : ''}</span>
+          </button>`;
+  }).join('')}
+      </div>` : ''}
     <p class="imp__testo">${nuova ? 'Quanto hai studiato' : 'Quanto hai studiato davvero'}${oggi ? ' oggi' : ' quel giorno'}?${previsti ? ` Erano previste ${esc(fmtDurata(previsti))}.` : ''}</p>
     <div class="ore-scelta" role="group" aria-label="Ore studiate">
       <button class="icona-btn" type="button" data-azione="ore-passo" data-passo="-15" aria-label="15 minuti in meno">−</button>
@@ -1690,7 +1803,6 @@ function cambiaOre(passo, valore) {
 }
 
 function salvaOre() {
-  if (modOre.nuova) modOre.materia = $('#do-materia')?.value ?? '';
   if (!app.materie.has(modOre.materia)) return;
   const chiave = `${modOre.giorno}|${modOre.materia}`;
   const primaMin = app.locale.ore?.[chiave] ?? 0;
@@ -1868,6 +1980,10 @@ async function gestisciAzione(el, evento) {
     case 'ore-passo': cambiaOre(Number(el.dataset.passo)); break;
     case 'ore-imposta': cambiaOre(null, Number(el.dataset.minuti)); break;
     case 'ore-salva': salvaOre(); break;
+    case 'ore-materia':
+      modOre.materia = el.dataset.materia;
+      for (const x of $$('#do-corpo [data-azione="ore-materia"]')) x.setAttribute('aria-checked', String(x === el));
+      break;
     case 'salta': saltaGiorno(el.dataset.giorno); break;
     case 'ripristina': ripristinaGiorno(el.dataset.giorno); break;
     case 'ricalcola': ricalcolaDaOggi(); break;
@@ -2078,6 +2194,7 @@ function collegaEventi() {
 
   $('#metodo').addEventListener('toggle', (e) => {
     const d = e.target;
+    if (d.matches?.('details.metodo-altro')) { app.metodoAperto = d.open; return; }
     if (!d.matches?.('details.met')) return;
     app.metodiAperti ??= new Set();
     if (d.open) app.metodiAperti.add(d.dataset.metodo);

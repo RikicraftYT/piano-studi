@@ -201,12 +201,13 @@ html:not(.pronto) .pagina > .sezione { opacity: 0; }
 
   .pagina {
     grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
-    grid-template-rows: auto auto auto 1fr auto auto auto;
+    grid-template-rows: auto auto auto auto 1fr auto auto auto;
     grid-template-areas:
       "avvisi avvisi"
       "esami esami"
       "oggi avanzamento"
       "settimana avanzamento"
+      "andamento avanzamento"
       "metodo metodo"
       "calendario calendario"
       "piede piede";
@@ -217,6 +218,7 @@ html:not(.pronto) .pagina > .sezione { opacity: 0; }
   .area-esami { grid-area: esami; }
   .area-oggi { grid-area: oggi; }
   .area-settimana { grid-area: settimana; }
+  .area-andamento { grid-area: andamento; }
   .area-avanzamento { grid-area: avanzamento; }
   .area-metodo { grid-area: metodo; }
   .area-calendario { grid-area: calendario; }
@@ -1963,3 +1965,59 @@ body {
 .esame__bottone[data-valore="passato"] { border-color: color-mix(in srgb, var(--c) 60%, var(--bordo-forte)); }
 .esame--superato { opacity: 1; }
 .esame--superato .esame__parola { color: var(--c); }
+
+/* Scelta della materia nella finestra delle ore */
+.scelta-materia { display: grid; gap: 6px; margin: 6px 0 14px; }
+.scelta-materia__voce {
+  position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 48px; padding: 10px 14px 10px 18px; border: 1px solid var(--bordo); border-radius: var(--raggio-s);
+  background: var(--superficie); color: var(--testo); font: inherit; text-align: left; cursor: pointer; overflow: hidden;
+}
+.scelta-materia__voce::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--c); }
+.scelta-materia__voce:hover { border-color: var(--bordo-forte); }
+.scelta-materia__voce[aria-checked="true"] {
+  border-color: var(--c); background: color-mix(in srgb, var(--c) 12%, var(--superficie));
+}
+.scelta-materia__voce[aria-checked="true"]::after {
+  content: ''; width: 18px; height: 18px; flex: none; border-radius: 50%; background: var(--c);
+  box-shadow: inset 0 0 0 4px var(--superficie);
+}
+.scelta-materia__nome { font-family: var(--serif); font-size: 18px; }
+.scelta-materia__nota { margin-left: auto; font-size: 12.5px; color: var(--testo-3); }
+
+/* Come studiare: fase in corso in vista, il resto da aprire */
+.fase-ora { padding: 16px 18px; border: 1px solid var(--bordo); border-left: 4px solid var(--ottone); border-radius: var(--raggio-s); background: var(--superficie); }
+.fase-ora__periodo { margin: 0 0 4px; font-family: var(--mono); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--ottone); }
+.fase-ora__titolo { margin: 0 0 6px; font-family: var(--serif); font-size: 22px; }
+.fase-ora__testo { margin: 0; color: var(--testo-2); }
+.fase-ora__dopo { margin: 10px 0 0; font-size: 13.5px; color: var(--testo-3); }
+.metodo-altro { margin-top: 12px; }
+.metodo-altro > summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px;
+  padding: 0 4px; color: var(--testo-2); cursor: pointer; list-style: none;
+}
+.metodo-altro > summary::-webkit-details-marker { display: none; }
+.metodo-altro > summary::after { content: '+'; font-size: 20px; color: var(--testo-3); }
+.metodo-altro[open] > summary::after { content: '−'; }
+.metodo-altro__corpo { display: grid; gap: 24px; padding-top: 8px; }
+@media (min-width: 900px) { .metodo-altro__corpo { grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 44px; align-items: start; } }
+.metodo:has(.fase-ora) { display: block; }
+
+/* Andamento */
+.and-settimana { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; align-items: end; margin-bottom: 16px; }
+.and-giorno { display: grid; justify-items: center; gap: 4px; }
+.and-giorno__colonna { position: relative; width: 100%; max-width: 34px; height: 92px; }
+.and-giorno__disp { position: absolute; left: 0; right: 0; bottom: 0; border: 1px dashed var(--bordo-forte); border-radius: 6px; }
+.and-giorno__fatto { position: absolute; left: 3px; right: 3px; bottom: 3px; top: 3px; display: flex; flex-direction: column-reverse; gap: 2px; }
+.and-giorno__fatto i { display: block; background: var(--c); border-radius: 3px; flex: none; }
+.and-giorno--futuro .and-giorno__disp { opacity: .5; }
+.and-giorno__nome { font-size: 12px; color: var(--testo-3); }
+.and-giorno--oggi .and-giorno__nome { color: var(--testo); font-weight: var(--forte); }
+.and-giorno__ore { min-height: 16px; font-family: var(--mono); font-size: 11px; color: var(--testo-2); }
+.and-dati { display: grid; gap: 8px; margin-bottom: 14px; }
+.and-dato { display: flex; align-items: baseline; gap: 10px; margin: 0; color: var(--testo-2); }
+.and-dato__num { font-family: var(--serif); font-size: 26px; color: var(--testo); min-width: 2.2ch; }
+.and-legenda { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--testo-2); }
+.and-legenda li { display: inline-flex; align-items: center; gap: 6px; }
+.and-legenda .pallino { background: var(--c); }
+.and-legenda__ore { font-family: var(--mono); color: var(--testo-3); }

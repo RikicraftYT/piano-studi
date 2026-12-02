@@ -73,10 +73,13 @@ const ok = (c, m) => { console.log(c ? 'PASS' : 'FAIL', m); if (!c) { ko++; proc
   // 4. Materia fuori programma
   const altre = await p.$$eval('#oggi-contenuto [data-ore]', (l) => l.map((x) => x.dataset.ore.split('|')[1]));
   await p.click('#oggi-contenuto [data-azione="aggiungi-ore"]');
-  await p.waitForSelector('#dialogo-ore[open] #do-materia');
-  const fuori = await p.$eval('#do-materia', (s, altre) => [...s.options].map((o) => o.value).find((v) => !altre.includes(v)), altre);
+  await p.waitForSelector('#dialogo-ore[open] [data-azione="ore-materia"]');
+  const proposta = await p.$eval('#dialogo-ore [data-azione="ore-materia"][aria-checked="true"]', (x) => x.dataset.materia);
+  ok(!altre.includes(proposta), 'scelta materia: proposta una materia non già in programma oggi');
+  const fuori = await p.$$eval('#dialogo-ore [data-azione="ore-materia"]', (l, altre) => l.map((x) => x.dataset.materia).filter((v) => !altre.includes(v)).at(-1), altre);
   const primaF = await minuti(fuori, '2026-12-02');
-  await p.selectOption('#do-materia', fuori);
+  await p.click(`#dialogo-ore [data-azione="ore-materia"][data-materia="${fuori}"]`);
+  ok(await p.$eval(`#dialogo-ore [data-materia="${fuori}"]`, (x) => x.getAttribute('aria-checked')) === 'true', 'scelta materia: selezionata');
   await p.click('#dialogo-ore [data-minuti="120"]');
   await p.click('#dialogo-ore [data-azione="ore-salva"]');
   await p.waitForTimeout(300);
