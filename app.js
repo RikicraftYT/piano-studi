@@ -971,6 +971,12 @@ function renderOggi() {
 
   if (info.sessioni.length) {
     parti.push(`<ul class="sessioni">${info.sessioni.map(htmlQuota).join('')}</ul>`);
+    // Giorni di ripasso: un quiz sugli argomenti in cui sbagli di più, per le materie che hanno i quiz.
+    const ripassi = info.sessioni.filter((q) => q.blocchi?.some((b) => b.fase !== 'studio') && !fattaQ(q))
+      .flatMap((q) => quizDellaMateria(q.materia).map((z) => ({ z, m: app.materie.get(q.materia) })));
+    if (ripassi.length && !app.archivio) {
+      parti.push(`<p class="quota__deboli">${ICONE.info}<span>Ripasso: ${ripassi.map(({ z, m }) => `<a href="${esc(urlSessione(app.indice, app.sessione.id, 'quiz.html'))}#${esc(z.banca)}/deboli" style="--c:${esc(m.colore)}">quiz sui punti deboli di ${esc(z.etichetta || m.nomeBreve || m.nome)} →</a>`).join(' · ')}</span></p>`);
+    }
     parti.push(htmlAggiungiOre(app.oggi));
     parti.push('<p class="suggerimento quota__aiuto">Dentro le ore scegli tu cosa studiare. Spunta la materia quando hai fatto le ore, o tocca la durata per scrivere quanto hai studiato davvero: il resto del piano si adatta.</p>');
     if (info.fatte.length === info.sessioni.length) {

@@ -2021,3 +2021,6 @@ body {
 .and-legenda li { display: inline-flex; align-items: center; gap: 6px; }
 .and-legenda .pallino { background: var(--c); }
 .and-legenda__ore { font-family: var(--mono); color: var(--testo-3); }
+.quota__deboli { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 0; font-size: 14px; color: var(--testo-2); }
+.quota__deboli svg { flex: none; width: 18px; height: 18px; margin-top: 1px; color: var(--ottone); }
+.quota__deboli a { color: var(--testo); text-decoration-color: var(--c); text-underline-offset: 3px; }

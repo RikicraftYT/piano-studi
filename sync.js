@@ -100,7 +100,12 @@ function unisciQuiz(a, b) {
   const storico = [...perChiave.values()].sort((x, y) => y.date - x.date).slice(0, MAX_STORICO);
   const viste = Object.create(null);
   for (const [id, n] of [...Object.entries(a.viste), ...Object.entries(b.viste)]) viste[id] = Math.max(viste[id] ?? 0, n);
-  return { storico, viste: { ...viste } };
+  // Domande sbagliate: per ognuna vale l'ultima volta (sbagliata = orario positivo, poi azzeccata = negativo).
+  const errori = Object.create(null);
+  for (const [id, t] of [...Object.entries(a.errori), ...Object.entries(b.errori)]) {
+    if (!(id in errori) || Math.abs(t) > Math.abs(errori[id])) errori[id] = t;
+  }
+  return { storico, viste: { ...viste }, errori: { ...errori } };
 }
 
 /** A parità di ora: una data batte "non fatto", e tra due date vince la prima. */
@@ -203,6 +208,14 @@ function quizValido(q, adesso) {
     const voce = { date: Math.min(t.date, adesso + UN_GIORNO), subject: t.subject, correct: t.correct, total: t.total, secs: t.secs };
     if (Array.isArray(t.tids)) voce.tids = t.tids.filter((x) => typeof x === 'string' && RE_ARGOMENTO.test(x)).slice(0, 50);
     if (typeof t.topics === 'string') voce.topics = t.topics.slice(0, 300);
+    // Risposte giuste per argomento in quel tentativo: { "materia/argomento": [giuste, totali] }.
+    if (oggetto(t.pt)) {
+      const pt = {};
+      for (const [k, v] of Object.entries(t.pt).slice(0, 50)) {
+        if (RE_ARGOMENTO.test(k) && Array.isArray(v) && intero(v[1], 1, 500) && intero(v[0], 0, v[1])) pt[k] = [v[0], v[1]];
+      }
+      if (Object.keys(pt).length) voce.pt = pt;
+    }
     storico.push(voce);
   }
   storico.sort((x, y) => y.date - x.date);
@@ -212,17 +225,23 @@ function quizValido(q, adesso) {
       if (RE_VISTA.test(id) && intero(n, 1, 1e6)) viste[id] = n;
     }
   }
-  return { storico: storico.slice(0, MAX_STORICO), viste };
+  const errori = Object.create(null);
+  if (oggetto(q?.errori)) {
+    for (const [id, t] of Object.entries(q.errori).slice(0, MAX_VISTE)) {
+      if (RE_VISTA.test(id) && typeof t === 'number' && Number.isFinite(t) && t !== 0 && Math.abs(t) <= adesso + UN_GIORNO) errori[id] = t;
+    }
+  }
+  return { storico: storico.slice(0, MAX_STORICO), viste, errori };
 }
 
 /* ---------- Risultati dei quiz nel browser ----------
    La pagina dei quiz li salva in due chiavi proprie; la sincronizzazione li
    legge e li riscrive da lì, sia dal piano sia dai quiz. */
-const CHIAVI_QUIZ = { storico: 'quiz-history', viste: 'quiz-seen' };
+const CHIAVI_QUIZ = { storico: 'quiz-history', viste: 'quiz-seen', errori: 'quiz-errori' };
 
 export function leggiQuiz() {
   const leggi = (k, vuoto) => { try { return JSON.parse(localStorage.getItem(k)) ?? vuoto; } catch { return vuoto; } };
-  return { storico: leggi(CHIAVI_QUIZ.storico, []), viste: leggi(CHIAVI_QUIZ.viste, {}) };
+  return { storico: leggi(CHIAVI_QUIZ.storico, []), viste: leggi(CHIAVI_QUIZ.viste, {}), errori: leggi(CHIAVI_QUIZ.errori, {}) };
 }
 
 export function scriviQuiz(q) {
@@ -234,6 +253,7 @@ export function scriviQuiz(q) {
   try {
     localStorage.setItem(CHIAVI_QUIZ.storico, JSON.stringify(u.storico));
     localStorage.setItem(CHIAVI_QUIZ.viste, JSON.stringify(u.viste));
+    localStorage.setItem(CHIAVI_QUIZ.errori, JSON.stringify(u.errori));
   } catch { /* spazio pieno o archiviazione bloccata */ }
 }
 
@@ -271,6 +291,7 @@ export function impronta(s) {
     c: n.snapshot?.calcolatoIl ?? null,
     q: n.quiz.storico.map((t) => `${t.date}|${t.subject}`),
     v: ordina(n.quiz.viste),
+    r: ordina(n.quiz.errori),
   });
 }
 
@@ -327,6 +348,7 @@ export function improntaDati(d, vecchia = null) {
     s: ids.map((id) => [id, impronta(n.sessioni[id])]),
     q: n.quiz.storico.map((t) => `${t.date}|${t.subject}`),
     v: Object.entries(n.quiz.viste).sort(([x], [y]) => (x < y ? -1 : 1)),
+    r: Object.entries(n.quiz.errori).sort(([x], [y]) => (x < y ? -1 : 1)),
   });
 }
 

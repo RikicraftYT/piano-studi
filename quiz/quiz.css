@@ -224,3 +224,11 @@
 .q-sync:empty { display: none; }
 .q-sel-azioni { display: flex; gap: 16px; }
 .q-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+.q-caricamento { padding: 40px 0; text-align: center; }
+.q-errori { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 18px 20px; border-left: 4px solid var(--c, var(--ottone)); }
+.q-errori h2 { font-size: 20px; margin: 0 0 4px; }
+.q-errori p { margin: 0; }
+.q-avviso { margin: 0 0 12px; padding: 10px 14px; border: 1px dashed var(--bordo-forte); border-radius: 10px; color: var(--testo-2); font-size: 14px; }
+.q-acc { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--superficie-2); color: var(--testo-2); font-size: 12px; }
+.q-acc--bassa { background: color-mix(in srgb, var(--c, var(--ottone)) 18%, transparent); color: var(--testo); }

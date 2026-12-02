@@ -47,7 +47,10 @@ import { caricaIndice, sessioneScelta, urlSessione, leggiTema, salvaTema, leggiS
     try { if (val === undefined) return JSON.parse(localStorage.getItem(key)); localStorage.setItem(key, JSON.stringify(val)); } catch (e) { return null; }
   }
   const qCount = (tid) => TOPICS[tid].questions.length;
-  const subjCount = (s) => SUBJECTS[s].topics.reduce((n, t) => n + qCount(t), 0);
+  // Argomenti e domande di ogni banca (quiz/conteggi.json): la pagina iniziale non scarica le domande.
+  let conteggi = {};
+  const subjCount = (s) => conteggi[s]?.domande ?? SUBJECTS[s].topics.reduce((n, t) => n + qCount(t), 0);
+  const subjTopics = (s) => conteggi[s]?.argomenti ?? SUBJECTS[s].topics.length;
 
   /* ---------- tema (condiviso con il piano) ---------- */
   const temaSalvato = leggiTema;
@@ -102,6 +105,8 @@ import { caricaIndice, sessioneScelta, urlSessione, leggiTema, salvaTema, leggiS
   function settingsFor(sk) {
     const all = SUBJECTS[sk].topics;
     const s = allSettings[sk] || {};
+    // Domande non ancora caricate: non si tocca la scelta salvata.
+    if (!all.length) return { topics: [], level: 'all', size: 10 };
     const out = {
       topics: (Array.isArray(s.topics) ? s.topics : all).filter((t) => all.includes(t)),
       level: ['all', 'F', 'M', 'D'].includes(s.level) ? s.level : 'all',
@@ -115,6 +120,11 @@ import { caricaIndice, sessioneScelta, urlSessione, leggiTema, salvaTema, leggiS
   const saveSettings = () => store('quiz-settings', allSettings);
 
   let current = null; // materia aperta
+  let banche = {}; // banca → file degli argomenti (quiz/banche.json)
+  const caricate = new Map(); // banca → caricamento delle sue domande
+  const pronte = new Set(); // banche con le domande già caricate
+  let coda = Promise.resolve(); // caricamenti delle banche, uno dopo l'altro
+  let avvisoDeboli = '';
   let session = null; // quiz in corso
   let timerId = null;
 
@@ -183,7 +193,7 @@ import { caricaIndice, sessioneScelta, urlSessione, leggiTema, salvaTema, leggiS
                 ${app_ ? `<span class="q-esame">${app_.tot > 1 ? `${app_.n}° appello` : 'Esame'} · ${esc(dataCorta(app_.data))}</span>` : ''}
                 <span class="q-subj-blurb">${esc(S.blurb || '')}</span>
                 <span class="q-subj-meta">
-                  <span><b>${S.topics.length}</b> argomenti</span>
+                  <span><b>${subjTopics(sk)}</b> argomenti</span>
                   <span><b>${subjCount(sk)}</b> domande</span>
                   <span>${h.length ? `<b>${h.length}</b> quiz svolt${h.length === 1 ? 'o' : 'i'}` : 'nessun quiz ancora'}</span>
                 </span>
@@ -204,8 +214,9 @@ import { caricaIndice, sessioneScelta, urlSessione, leggiTema, salvaTema, leggiS
   function topicLabel(h) {
     if (!Array.isArray(h.tids)) return h.topics || '';
     const S = SUBJECTS[h.subject];
-    if (S && h.tids.length === S.topics.length) return 'tutti gli argomenti';
-    const names = h.tids.filter((t) => TOPICS[t]).map((t) => TOPICS[t].name);
+    if (S && h.tids.length === subjTopics(h.subject)) return 'tutti gli argomenti';
+    if (!h.tids.every((t) => TOPICS[t])) return h.topics || ''; // domande di questa materia non ancora caricate
+    const names = h.tids.map((t) => TOPICS[t].name);
     return names.length > 2 ? names.slice(0, 2).join(' · ') + ` e altri ${names.length - 2}` : names.join(' · ');
   }
 
@@ -221,12 +232,85 @@ import { caricaIndice, sessioneScelta, urlSessione, leggiTema, salvaTema, leggiS
   }
 
   /* ---------- schermata argomenti di una materia ---------- */
-  function openSubject(sk) {
+  async function openSubject(sk, { deboli = false } = {}) {
     if (!SUBJECTS[sk]) return renderSubjects();
-    current = sk;
-    if (location.hash !== '#' + sk) { try { window.history.pushState(null, '', '#' + sk); } catch (e) { /* niente */ } }
-    renderSubject();
+    const hash = '#' + sk + (deboli ? '/deboli' : '');
+    if (location.hash !== hash) { try { window.history.pushState(null, '', hash); } catch (e) { /* niente */ } }
+    await apriMateria(sk, { deboli });
     window.scrollTo({ top: 0 });
+  }
+
+  /** Carica le domande della materia (una volta sola) e mostra la sua pagina. */
+  async function apriMateria(sk, { deboli = false } = {}) {
+    current = sk;
+    history = store('quiz-history') || []; // può essere cambiato in un'altra pagina o dalla sincronizzazione
+    if (!caricate.has(sk)) {
+      app.innerHTML = '<p class="q-lead q-caricamento">Carico le domande…</p>';
+      // Un file di domande si aggancia all'ultima materia registrata (quiz/lib.js): le banche
+      // si caricano una alla volta, dicendo prima a quale materia appartengono.
+      coda = coda.then(() => {
+        CURRENT_SUBJECT = sk; // eslint-disable-line no-undef
+        return caricaScript((banche[sk] ?? []).map((f) => `quiz/materie/${sk}/${f}.js`));
+      });
+      caricate.set(sk, coda);
+    }
+    await caricate.get(sk);
+    pronte.add(sk);
+    if (current !== sk) return;
+    avvisoDeboli = deboli ? selezionaDeboli(sk) : '';
+    renderSubject();
+  }
+
+  /* ---------- risultati per argomento ed errori da ripassare ---------- */
+
+  /** Risposte giuste e date per argomento, dagli ultimi tentativi (sincronizzati). */
+  function statArgomenti(sk) {
+    const out = new Map();
+    for (const h of history) {
+      if (h.subject !== sk || !h.pt) continue;
+      for (const [t, [g, n]] of Object.entries(h.pt)) {
+        const x = out.get(t) ?? { g: 0, n: 0 };
+        x.g += g; x.n += n;
+        out.set(t, x);
+      }
+    }
+    return out;
+  }
+
+  /** Domande sbagliate e non ancora azzeccate di una materia. */
+  function erroriAperti(sk) {
+    const errori = store('quiz-errori') || {};
+    return Object.keys(errori).filter((id) => errori[id] > 0 && id.startsWith(sk + '/'))
+      .filter((id) => { const [t, i] = id.split(':'); return TOPICS[t] && TOPICS[t].questions[Number(i)]; });
+  }
+
+  /**
+   * Seleziona gli argomenti più deboli (almeno 4 risposte, meno del 70% giuste,
+   * i tre peggiori). Se non ce ne sono, quelli mai provati; altrimenti tutti.
+   */
+  function selezionaDeboli(sk) {
+    const st = settingsFor(sk);
+    const stat = statArgomenti(sk);
+    const deboli = SUBJECTS[sk].topics
+      .map((t) => ({ t, x: stat.get(t) }))
+      .filter(({ x }) => x && x.n >= 4 && x.g / x.n < 0.7)
+      .sort((a, b) => a.x.g / a.x.n - b.x.g / b.x.n).slice(0, 3).map(({ t }) => t);
+    let testo;
+    if (deboli.length) { st.topics = deboli; testo = 'Selezionati gli argomenti in cui sbagli di più.'; }
+    else {
+      const mai = SUBJECTS[sk].topics.filter((t) => !stat.get(t));
+      if (mai.length && mai.length < SUBJECTS[sk].topics.length) { st.topics = mai; testo = 'Nessun argomento debole: selezionati quelli che non hai ancora provato.'; }
+      else { st.topics = SUBJECTS[sk].topics.slice(); testo = 'Ancora nessun dato sugli argomenti: selezionati tutti.'; }
+    }
+    vuotiVoluti.delete(sk);
+    saveSettings();
+    return testo;
+  }
+
+  function ripassaErrori() {
+    const qs = erroriAperti(current).map((id) => { const [t, i] = id.split(':'); return instantiate(t, Number(i)); });
+    if (!qs.length) return;
+    newSession(shuffle(qs).slice(0, 30).map((q) => ({ ...q, opts: shuffle([{ t: q.good, ok: true }, ...q.bad.map((t) => ({ t, ok: false }))]) })));
   }
 
   function renderSubject() {
@@ -238,6 +322,8 @@ import { caricaIndice, sessioneScelta, urlSessione, leggiTema, salvaTema, leggiS
     const avail = st.topics.reduce((n, t) => n + qCount(t), 0);
     const hist = history.filter((h) => h.subject === sk);
     const allOn = st.topics.length === S.topics.length;
+    const stat = statArgomenti(sk);
+    const errori = erroriAperti(sk);
 
     app.innerHTML = `
       <div class="q-home">
@@ -247,6 +333,12 @@ import { caricaIndice, sessioneScelta, urlSessione, leggiTema, salvaTema, leggiS
           <h1>Scegli gli argomenti,<br>poi consegna alla fine.</h1>
           <p class="q-lead">Rispondi con calma, segna le domande dubbie e rivedile con la griglia. Le spiegazioni compaiono solo dopo la consegna.</p>
         </section>
+
+        ${errori.length ? `<section class="q-card q-errori">
+          <div><h2>Ripassa gli errori</h2><p class="q-muted">${errori.length} ${errori.length === 1 ? 'domanda sbagliata' : 'domande sbagliate'} e non ancora azzeccate. Tornano finché non rispondi giusto.</p></div>
+          <button class="q-btn" type="button" id="erroriBtn">Ripassa${errori.length > 30 ? ' 30' : ''} →</button>
+        </section>` : ''}
+        ${avvisoDeboli ? `<p class="q-avviso">${esc(avvisoDeboli)}</p>` : ''}
 
         <section>
           <div class="q-sec-head">
@@ -265,7 +357,7 @@ import { caricaIndice, sessioneScelta, urlSessione, leggiTema, salvaTema, leggiS
                 <span class="q-t-num">${String(i + 1).padStart(2, '0')}</span>
                 <h3>${esc(t.name)}</h3>
                 <p>${esc(t.blurb)}</p>
-                <span class="q-count">${qCount(tid)} domande</span>
+                <span class="q-count">${qCount(tid)} domande${stat.get(tid) ? `<span class="q-acc${stat.get(tid).g / stat.get(tid).n < 0.7 ? ' q-acc--bassa' : ''}">${pct(stat.get(tid).g, stat.get(tid).n)}% giuste</span>` : ''}</span>
               </button>`;
             }).join('')}
           </div>
@@ -309,9 +401,12 @@ import { caricaIndice, sessioneScelta, urlSessione, leggiTema, salvaTema, leggiS
       saveSettings(); renderSubject();
     }));
     document.getElementById('startBtn').addEventListener('click', startQuiz);
+    const eb = document.getElementById('erroriBtn');
+    if (eb) eb.addEventListener('click', ripassaErrori);
   }
 
   function goHome() {
+    avvisoDeboli = '';
     try { if (location.hash) window.history.pushState(null, '', location.pathname + location.search); } catch (e) { /* niente */ }
     renderSubjects(); window.scrollTo({ top: 0 });
   }
@@ -421,7 +516,17 @@ import { caricaIndice, sessioneScelta, urlSessione, leggiTema, salvaTema, leggiS
     const correct = items.filter((x) => x.ok).length;
     const tids = [...new Set(items.map((x) => x.q.topic))];
     history = store('quiz-history') || []; // rilegge: la sincronizzazione può averlo aggiornato
-    history.unshift({ date: Date.now(), subject: s.subject, correct, total: items.length, secs, tids, topics: tids.map((t) => TOPICS[t].name).join(' · ') });
+    const pt = {};
+    for (const x of items) { const v = pt[x.q.topic] ?? [0, 0]; v[1]++; if (x.ok) v[0]++; pt[x.q.topic] = v; }
+    history.unshift({ date: Date.now(), subject: s.subject, correct, total: items.length, secs, tids, topics: tids.map((t) => TOPICS[t].name).join(' · '), pt });
+    // Errori da ripassare: una domanda sbagliata (o lasciata vuota) resta finché non la azzecchi.
+    const errori = store('quiz-errori') || {};
+    const ora = Date.now();
+    for (const x of items) {
+      if (!x.ok) errori[x.q.id] = ora;
+      else if (errori[x.q.id] > 0) errori[x.q.id] = -ora;
+    }
+    store('quiz-errori', errori);
     history = history.slice(0, 100);
     store('quiz-history', history);
     if (sync) sync.programma(1000);
@@ -515,8 +620,8 @@ import { caricaIndice, sessioneScelta, urlSessione, leggiTema, salvaTema, leggiS
   /* ---------- navigazione ---------- */
   window.addEventListener('popstate', () => {
     if (session) { try { window.history.pushState(null, '', '#' + current); } catch (e) { /* niente */ } return; }
-    const sk = location.hash.slice(1);
-    if (SUBJECTS[sk]) { current = sk; renderSubject(); } else renderSubjects();
+    const [sk, extra] = location.hash.slice(1).split('/');
+    if (SUBJECTS[sk]) apriMateria(sk, { deboli: extra === 'deboli' }); else renderSubjects();
   });
 
   /* ---------- sincronizzazione con l'account del piano ----------
@@ -550,7 +655,8 @@ import { caricaIndice, sessioneScelta, urlSessione, leggiTema, salvaTema, leggiS
           m.scriviQuiz(unito.quiz);
           history = store('quiz-history') || [];
           if (!session && !document.querySelector('.q-result')) {
-            if (current) renderSubject(); else renderSubjects();
+            if (!current) renderSubjects();
+            else if (pronte.has(current)) renderSubject(); // se le domande stanno ancora arrivando, ci pensa il caricamento
           }
         },
         avvisa: () => { const el = document.getElementById('q-sync'); if (el) el.innerHTML = testoSync(); },
@@ -580,10 +686,12 @@ import { caricaIndice, sessioneScelta, urlSessione, leggiTema, salvaTema, leggiS
       const [rp, rb] = await Promise.all([fetch(sessione.file, { cache: 'no-cache' }), fetch('quiz/banche.json', { cache: 'no-cache' })]);
       if (!rp.ok || !rb.ok) throw new Error('file mancanti');
       piano = await rp.json();
-      const banche = await rb.json();
+      banche = await rb.json();
+      try { const rc = await fetch('quiz/conteggi.json', { cache: 'no-cache' }); if (rc.ok) conteggi = await rc.json(); } catch (e) { /* senza: si contano dopo */ }
       const elenco = (Array.isArray(piano.quiz) ? piano.quiz : []).filter((q) => q && Array.isArray(banche[q.banca]));
       MATERIE_PIANO = Object.fromEntries(elenco.map((q) => [q.banca, q.materia]));
-      await caricaScript(elenco.flatMap((q) => [`quiz/materie/${q.banca}/_materia.js`, ...banche[q.banca].map((f) => `quiz/materie/${q.banca}/${f}.js`)]));
+      // Per la pagina iniziale bastano le schede delle materie; le domande si caricano quando apri una materia.
+      await caricaScript(elenco.map((q) => `quiz/materie/${q.banca}/_materia.js`));
       const piano_ = document.querySelector('.schede a[href="./"]');
       if (piano_) piano_.href = urlSessione(indice, sessione.id);
     } catch (e) {
@@ -596,8 +704,8 @@ import { caricaIndice, sessioneScelta, urlSessione, leggiTema, salvaTema, leggiS
       document.documentElement.classList.add('pronto');
       return;
     }
-    const start = location.hash.slice(1);
-    if (SUBJECTS[start]) { current = start; renderSubject(); } else renderSubjects();
+    const [start, extra] = location.hash.slice(1).split('/');
+    if (SUBJECTS[start]) await apriMateria(start, { deboli: extra === 'deboli' }); else renderSubjects();
     document.documentElement.classList.add('pronto');
     avviaSync();
   }

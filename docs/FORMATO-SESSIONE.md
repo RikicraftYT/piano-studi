@@ -85,7 +85,7 @@ Ogni banca ha una cartella `quiz/materie/<banca>/`, con dentro `_materia.js` e u
 { "fisica2": ["elettrostatica", "corrente", "…"] }
 ```
 
-`quiz/check.js` controlla che le domande siano valide e che l'elenco corrisponda ai file presenti.
+`quiz/check.js` controlla che le domande siano valide e che l'elenco corrisponda ai file presenti. Dopo aver aggiunto o cambiato domande va eseguito con `--aggiorna`, che riscrive `quiz/conteggi.json` (argomenti e domande di ogni banca, mostrati nella pagina iniziale dei quiz senza scaricare le domande).
 
 ## Checklist per una nuova sessione
 

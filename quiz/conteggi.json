@@ -1,0 +1,26 @@
+{
+  "economia": {
+    "argomenti": 6,
+    "domande": 587
+  },
+  "elettronica": {
+    "argomenti": 9,
+    "domande": 821
+  },
+  "elettrotecnica": {
+    "argomenti": 7,
+    "domande": 695
+  },
+  "fisica2": {
+    "argomenti": 7,
+    "domande": 707
+  },
+  "legislazione": {
+    "argomenti": 9,
+    "domande": 857
+  },
+  "sicurezza": {
+    "argomenti": 9,
+    "domande": 804
+  }
+}

@@ -7,7 +7,7 @@ const fs = require("fs"), vm = require("vm"), path = require("path");
 let katex;
 try { katex = require("katex"); } catch (e) { katex = require("/opt/npm-tools/node_modules/katex"); }
 const dir = __dirname;
-const only = process.argv[2] || "";
+const only = process.argv.slice(2).find((a) => !a.startsWith("--")) || "";
 const [onlySubj, onlyTopic] = only.split("/");
 const ctx = vm.createContext({ Math, console, String, Number, Set, Map, Array, Object, Error, isFinite });
 vm.runInContext(fs.readFileSync(path.join(dir, "lib.js"), "utf8") + "\nthis.TOPICS=TOPICS;this.SUBJECTS=SUBJECTS;this.G=G;", ctx);
@@ -33,6 +33,7 @@ for (const d of fs.readdirSync(path.join(dir, "materie"))) {
 }
 for (const b of Object.keys(banche)) if (!fs.existsSync(path.join(dir, "materie", b, "_materia.js"))) err(`banche.json: la banca "${b}" non ha la cartella o il file _materia.js`);
 const subjDirs = fs.readdirSync(path.join(dir, "materie")).filter((d) => !onlySubj || d === onlySubj);
+const conteggi = {};
 for (const sd of subjDirs) {
   const base = path.join(dir, "materie", sd);
   vm.runInContext(fs.readFileSync(path.join(base, "_materia.js"), "utf8"), ctx, { filename: sd + "/_materia.js" });
@@ -70,6 +71,16 @@ for (const sd of subjDirs) {
     console.log(`  ${key}: ${nStatic} statiche + ${nGen} generate = ${tot} voci | F${lv.F} M${lv.M} D${lv.D}` + (tot < 85 ? "  ⚠ totale < 85" : ""));
   }
   console.log("  totale materia: " + grand);
+  conteggi[sd] = { argomenti: files.length, domande: grand };
+}
+
+// quiz/conteggi.json: argomenti e domande di ogni banca, per la pagina iniziale dei quiz
+// (che così non deve scaricare tutte le domande). Si aggiorna con --aggiorna.
+if (!onlySubj) {
+  const file = path.join(dir, "conteggi.json");
+  const atteso = JSON.stringify(Object.fromEntries(Object.keys(conteggi).sort().map((k) => [k, conteggi[k]])), null, 2) + "\n";
+  if (process.argv.includes("--aggiorna")) { fs.writeFileSync(file, atteso); console.log("\nconteggi.json aggiornato"); }
+  else if (!fs.existsSync(file) || fs.readFileSync(file, "utf8") !== atteso) err("conteggi.json non è aggiornato: esegui node quiz/check.js --aggiorna");
 }
 console.log(errors ? `\n${errors} problemi` : "\nOK: nessun problema");
 process.exit(errors ? 1 : 0);

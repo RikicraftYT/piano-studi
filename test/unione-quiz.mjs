@@ -18,4 +18,11 @@ ok(Object.keys(cattivo.quiz.viste).join() === 'eco/kpi:3', 'viste non valide sca
 ok(normalizza({}).quiz.storico.length === 0 && impronta({}) === impronta({ quiz: { storico: [], viste: {} } }), 'dati senza quiz: vuoto');
 const futuro = normalizza(Q([T(Date.now() + 10 * 86400000, 'eco')]));
 ok(futuro.quiz.storico[0].date <= Date.now() + 86400000 + 1000, 'data futura limitata');
+// errori da ripassare: vale l'ultima volta, sbagliata o azzeccata
+const E = (errori) => ({ quiz: { storico: [], viste: {}, errori } });
+u = unisciStati(E({ 'eco/kpi:1': 100, 'eco/kpi:2': 100 }), E({ 'eco/kpi:1': -200, 'eco/kpi:3': 50 }));
+ok(u.quiz.errori['eco/kpi:1'] === -200 && u.quiz.errori['eco/kpi:2'] === 100 && u.quiz.errori['eco/kpi:3'] === 50, 'errori: vale l\'ultima volta');
+ok(Object.keys(normalizza(E({ '<x>:1': 5, 'eco/kpi:4': 0, 'eco/kpi:5': 'a' })).quiz.errori).length === 0, 'errori: valori non validi scartati');
+const conPt = { ...T(1700000000000, 'economia'), pt: { 'economia/kpi': [3, 5], 'economia/<x>': [1, 2], 'economia/corso': [6, 5] } };
+ok(JSON.stringify(normalizza(Q([conPt])).quiz.storico[0].pt) === '{"economia/kpi":[3,5]}', 'risultati per argomento: tenuti solo quelli validi');
 console.log(ko ? `FALLITI: ${ko}` : 'TUTTO OK'); process.exitCode = ko ? 1 : 0;
