@@ -8,13 +8,14 @@ const ok = (c, m) => { console.log(c ? 'PASS' : 'FAIL', m); if (!c) process.exit
   const st = () => p.evaluate(() => JSON.parse(localStorage.getItem('piano-studi:s:2026-inverno:prova')));
   await p.goto((process.env.BASE || 'http://localhost:8765/') + '?oggi=2026-12-02'); await p.waitForSelector('html.pronto');
 
-  // 1 dettaglio settimana: spunta e togli
+  // 1 dettaglio settimana: solo da guardare, si aggiorna quando spunti in Oggi
   await p.click('#settimana [data-giorno="2026-12-02"]');
-  const sel = '#sett-dettaglio input[data-ore] >> nth=0';
-  await p.click('#sett-dettaglio .sessione__etichetta >> nth=0');
-  ok(await p.isChecked(sel), 'dettaglio: spunta visibile');
-  await p.click('#sett-dettaglio .sessione__etichetta >> nth=0');
-  ok(!(await p.isChecked(sel)), 'dettaglio: spunta tolta');
+  ok((await p.$$('#sett-dettaglio input[data-ore]')).length === 0 && (await p.$$('#sett-dettaglio .vista__riga')).length > 0, 'dettaglio: vista senza caselle');
+  ok((await p.$$('#sett-dettaglio .vista__pezzo')).length === (await p.$$('#sett-dettaglio .vista__riga')).length, 'dettaglio: barra con un pezzo per materia');
+  await p.click('#oggi-contenuto .sessione__etichetta >> nth=0');
+  ok((await p.$$('#sett-dettaglio .vista__riga--fatta')).length === 1, 'dettaglio: segue la spunta fatta in Oggi');
+  await p.click('#oggi-contenuto .sessione__etichetta >> nth=0');
+  ok((await p.$$('#sett-dettaglio .vista__riga--fatta')).length === 0, 'dettaglio: e quando la togli');
   ok(Object.keys((await st()).ore).length === 0, 'dettaglio: stato coerente');
 
   // 3 togli cap1 (fatto in piano.json) -> ripianificato

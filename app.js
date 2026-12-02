@@ -553,11 +553,51 @@ function htmlRiepilogoGiorno(info) {
   return `${n} ${n === 1 ? 'materia' : 'materie'} · ${fmtDurata(info.minuti)}${fatte}`;
 }
 
+/**
+ * Vista di un giorno nel dettaglio della settimana e nel calendario: solo da
+ * guardare (le spunte stanno in "Oggi"). Una barra mostra come si dividono le
+ * ore tra le materie; sotto, materia per materia, ore e stato.
+ * Nei giorni passati una riga si tocca per correggere le ore.
+ */
+function htmlVistaGiorno(info) {
+  const tot = info.sessioni.reduce((s, q) => s + q.durata, 0) || 1;
+  const passato = info.data < app.oggi;
+  const correggibile = passato && !app.archivio && info.data >= app.inizio;
+  const segmenti = info.sessioni.map((q) => {
+    const m = app.materie.get(q.materia);
+    return `<span class="vista__pezzo${fattaQ(q) || passato ? ' vista__pezzo--fatto' : ''}" style="--c:${esc(m.colore)};flex-grow:${q.durata}" title="${esc(m.nomeBreve ?? m.nome)} · ${esc(fmtDurata(q.durata))}"></span>`;
+  }).join('');
+  const righe = info.sessioni.map((q) => {
+    const m = app.materie.get(q.materia);
+    const fatta = fattaQ(q) || passato;
+    let stato;
+    if (passato) stato = 'studiate';
+    else if (fatta) stato = q.previsti && q.previsti !== q.durata ? `fatte · previste ${fmtDurata(q.previsti)}` : 'fatte';
+    else if (info.data === app.oggi) stato = 'da fare oggi';
+    else stato = q.descrizione.toLowerCase();
+    const perc = Math.round((q.durata / tot) * 100);
+    const contenuto = `
+        <span class="vista__colore" aria-hidden="true"></span>
+        <span class="vista__nome">${esc(m.nomeBreve ?? m.nome)}<span class="vista__stato">${fatta ? `${ICONE.spunta} ` : ''}${esc(stato)}</span></span>
+        <span class="vista__ore">${esc(fmtDurata(q.durata))}<span class="vista__perc">${perc}%</span></span>`;
+    return correggibile
+      ? `<li><button class="vista__riga vista__riga--tocca" type="button" style="--c:${esc(m.colore)}" data-azione="modifica-ore" data-chiave="${esc(q.chiave)}" data-previsti="0" aria-label="${esc(m.nomeBreve ?? m.nome)}: ${esc(fmtDurata(q.durata))}. Tocca per correggere">${contenuto}</button></li>`
+      : `<li class="vista__riga${fatta ? ' vista__riga--fatta' : ''}" style="--c:${esc(m.colore)}">${contenuto}</li>`;
+  }).join('');
+  return `
+    <div class="vista">
+      <div class="vista__barra" role="img" aria-label="Ripartizione delle ore del giorno">${segmenti}</div>
+      <ul class="vista__lista">${righe}</ul>
+      ${info.data === app.oggi && !app.archivio ? '<p class="vista__nota">Le spunte e le ore di oggi si segnano in alto, nella sezione Oggi.</p>' : ''}
+      ${correggibile ? '<p class="vista__nota">Tocca una materia per correggere le ore di quel giorno.</p>' : ''}
+    </div>`;
+}
+
 function htmlDettaglioGiorno(data) {
   const info = infoGiorno(data);
   let corpo = '';
   if (info.sessioni.length) {
-    corpo = `<ul class="sessioni">${info.sessioni.map(htmlQuota).join('')}</ul>`;
+    corpo = htmlVistaGiorno(info);
   } else if (info.tipo === 'fuori') {
     corpo = `<p class="vuoto">${data < app.oggi && data >= app.inizio ? 'Nessuna ora registrata.' : 'Fuori dal periodo del piano.'}</p>`;
   } else if (!info.esami.length && info.tipo !== 'non-disponibile' && info.tipo !== 'saltato') {
@@ -733,7 +773,7 @@ function renderOggi() {
       parti.push(`
         <div class="prossimo">
           <p class="prossimo__titolo">Prossimo giorno di studio · ${esc(dataLunga(prossimo).toLowerCase())}</p>
-          <ul class="sessioni">${pi.sessioni.map(htmlQuota).join('')}</ul>
+          ${htmlVistaGiorno(pi)}
         </div>`);
     }
   }
@@ -1116,7 +1156,7 @@ function aggiornaDopoSpunta() {
   renderAvanzamento();
   renderCalendario();
   // Settimana: ridisegno solo le celle, il dettaglio resta com'è (checkbox già sincronizzate sopra).
-  renderSettimana({ conDettaglio: false });
+  renderSettimana();
   aggiornaRiepiloghi();
   const tuttoFatto = $('#oggi-contenuto .complimenti');
   const info = infoGiorno(app.oggi);

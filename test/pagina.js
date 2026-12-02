@@ -30,7 +30,7 @@ const ok = (cond, msg) => { console.log(cond ? 'PASS' : 'FAIL', msg); if (!cond)
   // settimana: dettaglio venerdì
   await page.click('#settimana [data-giorno="2026-12-04"]');
   ok(await page.isVisible('#sett-dettaglio .dettaglio'), 'dettaglio giorno visibile');
-  const sessVen = await page.$$eval('#sett-dettaglio .sessione', (l) => l.length);
+  const sessVen = await page.$$eval('#sett-dettaglio .vista__riga', (l) => l.length);
   await page.click('#sett-dettaglio [data-azione="salta"]');
   s = await stato();
   ok(s.saltati.includes('2026-12-04'), 'giorno saltato salvato');
@@ -41,7 +41,7 @@ const ok = (cond, msg) => { console.log(cond ? 'PASS' : 'FAIL', msg); if (!cond)
   await page.click('#toast .toast__azione');
   s = await stato();
   ok(!s.saltati.includes('2026-12-04'), 'annulla salto funziona');
-  const sessVen2 = await page.$$eval('#sett-dettaglio .sessione', (l) => l.length);
+  const sessVen2 = await page.$$eval('#sett-dettaglio .vista__riga', (l) => l.length);
   ok(sessVen === sessVen2, `sessioni venerdì ripristinate (${sessVen} = ${sessVen2})`);
 
   // settimana successiva

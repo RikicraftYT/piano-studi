@@ -1902,3 +1902,32 @@ body {
   width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--bordo-forte); border-radius: var(--raggio-s);
   background: var(--superficie); color: var(--testo); font: inherit; font-size: 16px;
 }
+
+/* Vista di un giorno (dettaglio della settimana e calendario): solo da guardare */
+.vista { margin-top: 4px; }
+.vista__barra {
+  display: flex; gap: 3px; height: 14px; margin: 4px 0 14px;
+  border-radius: 999px; overflow: hidden; background: var(--superficie-2);
+}
+.vista__pezzo {
+  flex-basis: 0; min-width: 6px; background: var(--c);
+  background-image: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--superficie) 55%, transparent) 5px 8px);
+}
+.vista__pezzo--fatto { background-image: none; }
+.vista__lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.vista__riga {
+  display: grid; grid-template-columns: 4px 1fr auto; align-items: center; gap: 12px;
+  width: 100%; padding: 8px 4px; border: 0; border-bottom: 1px solid var(--bordo);
+  background: none; color: var(--testo); font: inherit; text-align: left;
+}
+.vista__lista li:last-child .vista__riga, .vista__lista > .vista__riga:last-child { border-bottom: 0; }
+.vista__riga--tocca { cursor: pointer; border-radius: 6px; }
+.vista__riga--tocca:hover { background: var(--superficie-2); }
+.vista__colore { align-self: stretch; min-height: 34px; border-radius: 2px; background: var(--c); }
+.vista__nome { display: grid; gap: 1px; font-weight: var(--forte); }
+.vista__stato { display: inline-flex; align-items: center; gap: 4px; font-weight: 400; font-size: 13px; color: var(--testo-3); }
+.vista__stato svg { width: 13px; height: 13px; color: var(--c); }
+.vista__riga--fatta .vista__nome { color: var(--testo-2); }
+.vista__ore { display: grid; justify-items: end; font-family: var(--mono); font-size: 15px; font-variant-numeric: tabular-nums; }
+.vista__perc { font-size: 11px; color: var(--testo-3); }
+.vista__nota { margin: 10px 0 0; font-size: 13px; color: var(--testo-3); }
