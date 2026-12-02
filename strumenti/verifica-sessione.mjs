@@ -81,6 +81,16 @@ function verifica(file, banche) {
       if (a.ore !== undefined && !(a.ore > 0)) E(`${dove}/${a.id}: ore non valide`);
     }
     if (!(m.argomenti ?? []).length) A(`${dove}: nessun argomento`);
+    if (m.esame?.prove !== undefined) {
+      if (!Array.isArray(m.esame.prove)) E(`${dove}: esame.prove deve essere un elenco`);
+      const parti = new Set((m.argomenti ?? []).map((a) => a.parte ?? ''));
+      const idProve = new Set();
+      for (const p of m.esame.prove ?? []) {
+        if (!RE_ID.test(p.id ?? '') || idProve.has(p.id)) E(`${dove}: prova con id non valido o ripetuto "${p.id}"`);
+        idProve.add(p.id);
+        for (const x of p.parti ?? []) if (!parti.has(x)) E(`${dove}: la prova "${p.id}" cita la parte "${x}", che nessun argomento ha`);
+      }
+    }
     if (!Array.isArray(m.metodo) || !m.metodo.length) A(`${dove}: nessun consiglio di metodo ("Come studiare")`);
   }
 

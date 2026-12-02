@@ -19,7 +19,7 @@ let CHIAVE = '';
 const VERSIONE_EXPORT = 1;
 const MAX_IMPORTAZIONE = 2 * 1024 * 1024; // byte
 // Si incrementa quando cambia il modo di calcolare il piano: forza un ricalcolo su tutti i dispositivi.
-const VERSIONE_MOTORE = 5;
+const VERSIONE_MOTORE = 6;
 
 const TIPI = { teoria: 'Teoria', esercizi: 'Esercizi', quiz: 'Quiz', ripasso: 'Ripasso' };
 const GIORNI_INIZIALI = ['L', 'M', 'M', 'G', 'V', 'S', 'D'];
@@ -120,7 +120,7 @@ const app = {
 };
 
 function statoVuoto() {
-  return { fatti: {}, ore: {}, saltati: [], modifiche: {}, snapshot: null, tema: leggiTema(), account: null };
+  return { fatti: {}, ore: {}, esiti: {}, saltati: [], modifiche: {}, snapshot: null, tema: leggiTema(), account: null };
 }
 
 function caricaLocale() {
@@ -138,6 +138,7 @@ function caricaLocale() {
         account: typeof dati.account === 'string' ? dati.account : null,
         fatti: n.fatti,
         ore: n.ore,
+        esiti: n.esiti,
         saltati: n.saltati,
         modifiche: n.modifiche,
         snapshot: n.snapshot,
@@ -167,11 +168,112 @@ function salvaLocale({ daSync = false } = {}) {
 
 const copiaStato = () => JSON.parse(JSON.stringify(app.locale));
 
-/** Un blocco è fatto se spuntato qui, oppure se segnato `fatto` in piano.json (e non tolto qui). */
+/*
+ * L'Avanzamento si segna per argomento: chiave "materia.argomento" in `fatti`.
+ * Valori: una data o true = fatto (solo per te, il piano non cambia);
+ * "noto" = lo sai già: esce dal piano; false = tolto un "fatto" di piano.json.
+ */
+const chiaveArg = (materia, argomento) => `${materia}.${argomento}`;
+
+/** Un blocco è fatto se il suo argomento è segnato qui, oppure se è `fatto` in piano.json (e non tolto qui). */
 function fatto(id) {
-  const v = app.locale.fatti[id];
+  const b = app.perId.get(id);
+  if (!b) return false;
+  const v = app.locale.fatti[b.argomento ? chiaveArg(b.materia, b.argomento) : id];
   if (v !== undefined) return !!v;
-  return !!app.perId.get(id)?.fattoIniziale;
+  return !!b.fattoIniziale;
+}
+
+/* ---------- Esiti degli esami ----------
+ * Ogni materia ha una o più prove (`esame.prove`, per esempio Sicurezza e
+ * Legislazione nello stesso insegnamento); senza, una sola prova. L'esito si
+ * segna dopo l'appello: "passato" o "ripetere". Una prova è chiusa se passata,
+ * o da ripetere senza altri appelli in questa sessione: i suoi argomenti escono
+ * dal piano e, se tutte le prove sono chiuse, la materia libera le sue ore.
+ */
+const proveDi = (m) => (Array.isArray(m?.esame?.prove) && m.esame.prove.length ? m.esame.prove : [{ id: '', nome: '', parti: null }]);
+const chiaveEsito = (m, p) => (p.id ? `${m.id}:${p.id}` : m.id);
+
+function esitoDi(m, p) {
+  const v = app.locale.esiti?.[chiaveEsito(m, p)];
+  if (!v) return null;
+  const [stato, appello] = v.split('|');
+  return { stato, appello };
+}
+
+function provaChiusa(m, p) {
+  const e = esitoDi(m, p);
+  if (!e) return false;
+  return e.stato === 'passato' || !appelliDi(m).some((d) => d > e.appello);
+}
+
+const materiaChiusa = (m) => !!m && proveDi(m).every((p) => provaChiusa(m, p));
+
+/** Parti (campo `parte` degli argomenti) delle prove chiuse di una materia. */
+function partiChiuse(m) {
+  const out = new Set();
+  for (const p of proveDi(m)) if (p.parti && provaChiusa(m, p)) for (const x of p.parti) out.add(x);
+  return out;
+}
+
+/** Il piano come lo vede il motore: le materie chiuse non hanno più appelli dopo l'esito (quei giorni tornano liberi). */
+function pianoEffettivo() {
+  return {
+    ...app.piano,
+    materie: app.piano.materie.map((m) => {
+      if (!materiaChiusa(m)) return m;
+      const ultimo = proveDi(m).map((p) => esitoDi(m, p)?.appello).filter(Boolean).sort().at(-1);
+      const appelli = appelliDi(m).filter((d) => d <= ultimo);
+      return { ...m, esame: { ...m.esame, appelli, data: appelli.at(-1) ?? ultimo, orale: m.esame.orale?.data <= ultimo ? m.esame.orale : undefined } };
+    }),
+  };
+}
+
+/** Fuori dal piano: già fatto in piano.json, segnato "lo so già", o di una prova/materia chiusa. */
+function fuoriPiano(b) {
+  if (b.fattoIniziale) return true;
+  if (b.argomento && app.locale.fatti[chiaveArg(b.materia, b.argomento)] === 'noto') return true;
+  const m = app.materie.get(b.materia);
+  if (!m || !app.locale.esiti || !Object.keys(app.locale.esiti).length) return false;
+  if (materiaChiusa(m)) return true;
+  if (!b.argomento) return false;
+  const parte = app.partiArg?.get(chiaveArg(b.materia, b.argomento));
+  return !!parte && partiChiuse(m).has(parte);
+}
+
+/**
+ * Le versioni precedenti segnavano l'Avanzamento sui singoli pezzi di un
+ * argomento ("materia.argomento.t1"…, pezzi da 90 minuti). Si portano
+ * sull'argomento: fatto se lo erano tutti i suoi pezzi. Le chiavi vecchie si
+ * tolgono con un orario nuovo, così un altro dispositivo non le rimette.
+ */
+function migraFattiVecchi() {
+  const vecchie = Object.keys(app.locale.fatti).filter((k) => /^[^.]+\.[^.]+\.[a-z]\d+$/.test(k) && !k.includes('.ripasso.'));
+  if (!vecchie.length) return false;
+  const pezzi90 = costruisciBlocchi({ ...app.piano, impostazioni: { ...app.piano.impostazioni, durataBlocco: 90 } });
+  const perArg = new Map();
+  for (const b of pezzi90) {
+    if (!b.argomento) continue;
+    const k = chiaveArg(b.materia, b.argomento);
+    if (!perArg.has(k)) perArg.set(k, []);
+    perArg.get(k).push(b.id);
+  }
+  const adesso = Date.now();
+  const toccati = new Set(vecchie.map((k) => k.split('.').slice(0, 2).join('.')));
+  for (const k of toccati) {
+    const ids = perArg.get(k) ?? [];
+    const valori = ids.map((id) => app.locale.fatti[id]);
+    if (!(k in app.locale.fatti)) {
+      if (valori.length && valori.every((v) => v)) app.locale.fatti[k] = valori.find((v) => typeof v === 'string') ?? true;
+      else if (valori.length && valori.every((v) => v === false)) app.locale.fatti[k] = false;
+      if (k in app.locale.fatti) app.locale.modifiche[`f:${k}`] = adesso;
+    }
+  }
+  for (const k of vecchie) {
+    delete app.locale.fatti[k];
+    app.locale.modifiche[`f:${k}`] = adesso;
+  }
+  return true;
 }
 
 /** Segna l'ora di una modifica, per unire correttamente i dati di più dispositivi. */
@@ -182,33 +284,18 @@ function segna(chiave) {
   app.locale.modifiche[chiave] = Math.max(Date.now(), (app.locale.modifiche[chiave] ?? 0) + 1);
 }
 
-/**
- * Segna un blocco come fatto o da fare. Con `giaStudiato` (argomento segnato
- * dall'Avanzamento) non si registra una data: il blocco esce dal calendario.
- */
-function impostaFatto(id, valore, { giaStudiato = false } = {}) {
-  const b = app.perId.get(id);
-  if (!b) return;
-  segna(`f:${id}`);
-  if (valore) {
-    app.locale.fatti[id] = app.locale.fatti[id] || (giaStudiato ? true : app.oggi);
-  } else if (b.fattoIniziale) {
-    app.locale.fatti[id] = false;
-  } else {
-    delete app.locale.fatti[id];
-  }
-}
-
 /* =========================================================================
    Pianificazione
    ========================================================================= */
 
 function preparaPiano(piano) {
   app.piano = piano;
-  app.hash = hashStringa(JSON.stringify({ v: VERSIONE_MOTORE, i: piano.impostazioni, m: piano.materie }));
   app.blocchi = costruisciBlocchi(piano);
   app.perId = new Map(app.blocchi.map((b) => [b.id, b]));
+  if (migraFattiVecchi()) salvaLocale();
+  calcolaHash();
   app.materie = new Map(piano.materie.map((m, i) => [m.id, { ...m, indice: i }]));
+  app.partiArg = new Map(piano.materie.flatMap((m) => (m.argomenti ?? []).map((a) => [chiaveArg(m.id, a.id), a.parte ?? ''])));
   aggiornaDisponibilita();
 
   const date = piano.materie.flatMap((m) => [...appelliDi(m), m.esame?.orale?.data]).filter(Boolean).sort();
@@ -216,8 +303,15 @@ function preparaPiano(piano) {
   app.fine = date.at(-1) ?? addDays(app.oggi, 30);
 }
 
+/** Impronta di ciò da cui dipende il calendario: se cambia, il piano si ricalcola. */
+function calcolaHash() {
+  const noti = Object.keys(app.locale.fatti).filter((k) => app.locale.fatti[k] === 'noto').sort();
+  const esiti = Object.entries(app.locale.esiti ?? {}).sort(([a], [b]) => (a < b ? -1 : 1));
+  app.hash = hashStringa(JSON.stringify({ v: VERSIONE_MOTORE, i: app.piano.impostazioni, m: app.piano.materie, n: noti, e: esiti }));
+}
+
 function aggiornaDisponibilita() {
-  app.disponibilita = creaDisponibilita(app.piano, app.locale.saltati);
+  app.disponibilita = creaDisponibilita(pianoEffettivo(), app.locale.saltati);
 }
 
 /**
@@ -245,7 +339,7 @@ function blocchiFatti(prima) {
   const fatti = {};
   for (const [m, r] of registro) {
     const propri = app.blocchi
-      .filter((b) => b.materia === m && !b.fattoIniziale)
+      .filter((b) => b.materia === m && !fuoriPiano(b))
       .sort((x, y) => (prima[x.id] ?? '9999').localeCompare(prima[y.id] ?? '9999') || x.ordine - y.ordine);
     let resto = r.minuti;
     for (const b of propri) {
@@ -267,8 +361,8 @@ function ricalcola(da) {
 
   for (const b of app.blocchi) {
     // Il piano dipende solo dalle ore registrate, non dall'Avanzamento.
-    // Fuori dal piano soltanto ciò che piano.json segna come già fatto.
-    if (b.fattoIniziale) continue;
+    // Fuori dal piano soltanto ciò che sai già (in piano.json o segnato "lo so già").
+    if (fuoriPiano(b)) continue;
     if (fatti[b.id]) {
       tenuti[b.id] = fatti[b.id];
       continue;
@@ -298,7 +392,7 @@ function ricalcola(da) {
   for (const [id, d] of Object.entries(tenuti)) {
     if (d >= da) occupati[d] = (occupati[d] ?? 0) + (app.perId.get(id)?.durata ?? 0);
   }
-  const { assegnazioni, nonPianificati } = pianifica(app.piano, daPianificare, {
+  const { assegnazioni, nonPianificati } = pianifica(pianoEffettivo(), daPianificare, {
     da,
     saltati: app.locale.saltati,
     occupati,
@@ -443,8 +537,10 @@ function statMateria(m) {
     v.totale++;
     if (x.fatto) v.fatti++;
   }
+  const stimate = propri.filter((b) => !fuoriPiano(b)).reduce((s, b) => s + b.durata, 0);
   return {
     tot,
+    stimate,
     fattiMin,
     perc: tot ? Math.round((fattiMin / tot) * 100) : 0,
     argomenti,
@@ -654,7 +750,10 @@ function renderAvvisi() {
 /** Il prossimo appello (oggi compreso) di una materia, o l'ultimo se sono tutti passati. */
 function prossimoAppello(m) {
   const appelli = appelliDi(m);
-  const k = appelli.findIndex((d) => d >= app.oggi);
+  // Se l'esito dell'appello è già segnato (anche il giorno stesso), conta quello dopo.
+  const esiti = proveDi(m).map((p) => esitoDi(m, p)?.appello);
+  const giaFatto = esiti.every(Boolean) ? esiti.sort()[0] : '';
+  const k = appelli.findIndex((d) => d >= app.oggi && d > giaFatto);
   return k >= 0 ? { data: appelli[k], n: k + 1, tot: appelli.length, dopo: appelli.slice(k + 1) }
     : { data: appelli.at(-1), n: appelli.length, tot: appelli.length, dopo: [] };
 }
@@ -671,29 +770,66 @@ function renderEsami() {
     return da < db ? -1 : 1;
   });
 
+  // Le materie chiuse (superate o rimandate alla prossima sessione) vanno in fondo.
+  materie.sort((a, b) => Number(materiaChiusa(a)) - Number(materiaChiusa(b)));
+
   $('#esami').innerHTML = materie.map((m) => {
     const p = prossimo.get(m.id);
     const giorni = diffDays(app.oggi, p.data);
-    const passato = giorni < 0;
+    const chiusa = materiaChiusa(m);
+    const passato = giorni < 0 || chiusa;
     const st = statMateria(m);
+    const superata = chiusa && proveDi(m).every((x) => esitoDi(m, x)?.stato === 'passato');
     let conto;
-    if (passato) conto = '<span class="esame__parola">Concluso</span>';
+    if (chiusa) conto = `<span class="esame__parola">${superata ? 'Superato' : 'Prossima sessione'}</span>`;
+    else if (giorni < 0) conto = '<span class="esame__parola">Concluso</span>';
     else if (giorni === 0) conto = '<span class="esame__parola">Oggi</span>';
     else if (giorni === 1) conto = '<span class="esame__parola">Domani</span>';
     else conto = `<span class="esame__num">${giorni}</span><span class="esame__unita">giorni</span>`;
     const quale = p.tot > 1 ? `${p.n}° appello · ` : '';
     const badge = m.priorita === 'bassa' ? '<span class="esame__badge">rimandabile</span>' : '';
     return `
-      <article class="esame${passato ? ' esame--passato' : ''}${giorni >= 0 && giorni <= 7 ? ' esame--vicino' : ''}" style="--c:${esc(m.colore)}" title="${esc(m.nome)}">
+      <article class="esame${passato ? ' esame--passato' : ''}${superata ? ' esame--superato' : ''}${!chiusa && giorni >= 0 && giorni <= 7 ? ' esame--vicino' : ''}" style="--c:${esc(m.colore)}" title="${esc(m.nome)}">
         <h3 class="esame__nome">${esc(m.nomeBreve ?? m.nome)}${badge}</h3>
         <p class="esame__conto">${conto}</p>
         <p class="esame__tipo">${esc(m.esame.tipo ?? '')}</p>
         <p class="esame__data">${esc(quale + dataMedia(p.data))}</p>
         ${p.dopo.length ? `<p class="esame__data esame__alt">poi ${p.dopo.map(dataMedia).map(esc).join(', ')}</p>` : ''}
         ${m.esame.orale?.data && m.esame.orale.data >= app.oggi ? `<p class="esame__data">orale ${m.esame.orale.provvisoria ? '~' : ''}${esc(dataMedia(m.esame.orale.data))}</p>` : ''}
+        ${htmlEsiti(m)}
         <div class="esame__progresso" role="progressbar" aria-label="Preparazione ${esc(m.nomeBreve ?? m.nome)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${st.perc}"><i style="width:${st.perc}%"></i></div>
       </article>`;
   }).join('');
+}
+
+/**
+ * Nella scheda di un esame: per ogni prova, l'esito già segnato oppure, dal
+ * giorno dell'appello, la domanda "Com'è andata?" con Passato / Da ripetere.
+ */
+function htmlEsiti(m) {
+  const appelli = appelliDi(m);
+  const fatti = appelli.filter((d) => d <= app.oggi);
+  if (!fatti.length) return '';
+  const ultimo = fatti.at(-1);
+  const prove = proveDi(m);
+  const righe = prove.map((p) => {
+    const e = esitoDi(m, p);
+    const nome = p.nome ? `${esc(p.nome)}: ` : '';
+    const dati = `data-materia="${esc(m.id)}" data-prova="${esc(p.id)}"`;
+    const cambia = app.archivio ? '' : ` <button class="esame__cambia" type="button" data-azione="esito" ${dati} data-appello="" data-valore="">cambia</button>`;
+    if (e?.stato === 'passato') return `<p class="esame__esito esame__esito--ok">${ICONE.spunta}<span>${nome}superato</span>${cambia}</p>`;
+    if (e?.stato === 'ripetere' && provaChiusa(m, p)) return `<p class="esame__esito">${nome}da ripetere · prossima sessione${cambia}</p>`;
+    // Da ripetere con un altro appello davanti: si chiede di nuovo solo dopo l'appello successivo.
+    if (e?.stato === 'ripetere' && e.appello >= ultimo) {
+      const n = appelli.indexOf(e.appello) + 1;
+      return `<p class="esame__esito">${nome}${appelli.length > 1 ? `${n}° appello ` : ''}da ripetere${cambia}</p>`;
+    }
+    if (app.archivio) return '';
+    const quale = appelli.length > 1 ? `${appelli.indexOf(ultimo) + 1}° appello` : 'Esame';
+    const b = (valore, testo) => `<button class="esame__bottone" type="button" data-azione="esito" ${dati} data-appello="${esc(ultimo)}" data-valore="${valore}">${testo}</button>`;
+    return `<div class="esame__domanda"><p>${p.nome ? `${esc(p.nome)}, ` : ''}${quale}: com'è andato?</p><div class="esame__scelte">${b('passato', 'Passato')}${b('ripetere', 'Da ripetere')}</div></div>`;
+  }).join('');
+  return righe ? `<div class="esame__esiti">${righe}</div>` : '';
 }
 
 /** Sessione conclusa vista dall'archivio: al posto di "Oggi", un riepilogo di com'è andata. */
@@ -903,18 +1039,23 @@ function renderAvanzamento() {
     const lista = [...gruppi].map(([parte, voci]) => `
       ${parte && gruppi.size > 1 ? `<li class="argomenti__parte">${esc(parte)}</li>` : ''}
       ${voci.map((x) => {
-        const stato = x.fatto ? 'fatto' : x.inCorso ? 'in-corso' : 'da-fare';
+        const noto = app.locale.fatti[chiaveArg(m.id, x.a.id)] === 'noto';
+        const stato = noto ? 'noto' : x.fatto ? 'fatto' : x.inCorso ? 'in-corso' : 'da-fare';
         // Solo la stima delle ore: l'Avanzamento non è legato al calendario.
         let meta = `circa ${fmtDurata(x.minuti)}`;
         if (x.fatto) meta = 'fatto';
+        if (noto) meta = 'lo sai già · fuori dal piano';
         const inArrivo = x.a.disponibileDal && x.a.disponibileDal > app.oggi;
+        const bottoneNoto = app.archivio || (x.fatto && !noto) || x.a.fatto ? ''
+          : `<button class="arg__noto" type="button" data-azione="noto" data-materia="${esc(m.id)}" data-argomento="${esc(x.a.id)}">${noto ? 'Rimetti nel piano' : 'Lo so già'}</button>`;
         return `
-          <li>
-            <button class="arg arg--${stato}" type="button" data-azione="argomento" data-materia="${esc(m.id)}" data-argomento="${esc(x.a.id)}" aria-pressed="${x.fatto}"${app.archivio ? ' disabled' : ''}>
+          <li class="argomenti__voce">
+            <button class="arg arg--${stato}" type="button" data-azione="argomento" data-materia="${esc(m.id)}" data-argomento="${esc(x.a.id)}" aria-pressed="${x.fatto}"${app.archivio || noto ? ' disabled' : ''}>
               <span class="arg__stato" aria-hidden="true">${x.fatto ? ICONE.spunta : ''}</span>
               <span class="arg__titolo">${esc(x.a.titolo)}${inArrivo ? ` <span class="arg__arrivo">disponibile dal ${esc(dataCorta(x.a.disponibileDal))}</span>` : ''}</span>
               <span class="arg__meta">${esc(meta)}</span>
             </button>
+            ${bottoneNoto}
           </li>`;
       }).join('')}`).join('');
 
@@ -926,14 +1067,18 @@ function renderAvanzamento() {
             <span class="mat__conto"><strong>${st.argomentiFatti}</strong>/${st.argomenti.length} ${esc(unita)}</span>
           </span>
           <span class="barra" role="progressbar" aria-label="Avanzamento ${esc(m.nomeBreve ?? m.nome)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${st.perc}"><i style="width:${st.perc}%"></i></span>
+          <span class="mat__ore">
+            <span class="mat__ore-barra" aria-hidden="true"><i style="width:${Math.min(100, Math.round((oreStudiate(m.id) / Math.max(1, st.stimate)) * 100))}%"></i></span>
+            <span class="mat__ore-testo">${esc(fmtDurata(oreStudiate(m.id)))} studiate su circa ${esc(fmtDurata(st.stimate))}</span>
+          </span>
           <span class="mat__riga mat__riga--sotto">
-            <span>${st.perc}% del programma${oreStudiate(m.id) ? ` · ${fmtDurata(oreStudiate(m.id))} studiate` : ''}</span>
+            <span>${st.perc}% degli argomenti</span>
             <span class="mat__apri">${aperto ? 'Chiudi' : 'Argomenti'}</span>
           </span>
           ${parti}
         </summary>
         ${quizDellaMateria(m.id).map((q) => `<a class="mat__quiz" href="${esc(urlSessione(app.indice, app.sessione.id, 'quiz.html'))}#${esc(q.banca)}">Fai un quiz${q.etichetta ? ` di ${esc(q.etichetta)}` : ''} →</a>`).join('')}
-        <p class="mat__aiuto">Tocca un argomento quando l'hai finito (o per toglierlo). Serve solo a te per tenere traccia: le ore del piano non cambiano.</p>
+        <p class="mat__aiuto">Tocca un argomento quando l'hai finito: serve solo a te per tenere traccia, il piano non cambia. Con «Lo so già» invece l'argomento esce dal piano e le sue ore vanno ad altro.</p>
         <ul class="argomenti">${lista}</ul>
       </details>`;
   }).join('');
@@ -1337,6 +1482,7 @@ function datiExport() {
     esportatoIl: new Date().toISOString(),
     fatti: app.locale.fatti,
     ore: app.locale.ore ?? {},
+    esiti: app.locale.esiti ?? {},
     saltati: app.locale.saltati,
     modifiche: app.locale.modifiche ?? {},
     snapshot: app.locale.snapshot,
@@ -1440,6 +1586,8 @@ function importa(testo) {
 function applicaUnito(unito, { daSync = false } = {}) {
   const { quiz: _quiz, ...piano } = unito; // i risultati dei quiz hanno le loro chiavi (vedi sync.js)
   app.locale = { ...app.locale, ...piano };
+  if (migraFattiVecchi() && daSync) app.sync?.programma();
+  calcolaHash();
   const snap = app.locale.snapshot;
   const saltatiSnap = snap?.saltati ?? null;
   const stessiSaltati = saltatiSnap
@@ -1613,7 +1761,12 @@ function toggleArgomento(materiaId, argomentoId) {
   if (!blocchi.length) return;
   const prima = copiaStato();
   const tutti = blocchi.every((b) => fatto(b.id));
-  for (const b of blocchi) impostaFatto(b.id, !tutti, { giaStudiato: true });
+  const k = chiaveArg(materiaId, argomentoId);
+  segna(`f:${k}`);
+  const daPiano = blocchi.some((b) => b.fattoIniziale);
+  if (!tutti) app.locale.fatti[k] = app.oggi;
+  else if (daPiano) app.locale.fatti[k] = false;
+  else delete app.locale.fatti[k];
   salvaLocale();
   // Solo tracciamento: il piano e le ore non cambiano.
   conFocus(() => {
@@ -1624,6 +1777,60 @@ function toggleArgomento(materiaId, argomentoId) {
   toast(`${tutti ? 'Da fare' : 'Fatto'}: ${a?.titolo ?? ''}`, {
     azione: 'Annulla',
     onAzione: () => ripristinaStato(prima),
+  });
+}
+
+/** "Lo so già": l'argomento esce dal piano (o ci rientra) e il lavoro si ridistribuisce da domani. */
+function toggleNoto(materiaId, argomentoId) {
+  const m = app.materie.get(materiaId);
+  const a = (m?.argomenti ?? []).find((x) => x.id === argomentoId);
+  if (!a) return;
+  const prima = copiaStato();
+  const k = chiaveArg(materiaId, argomentoId);
+  const era = app.locale.fatti[k] === 'noto';
+  if (era) delete app.locale.fatti[k];
+  else app.locale.fatti[k] = 'noto';
+  segna(`f:${k}`);
+  calcolaHash();
+  ricalcola(maxISO(app.inizio, addDays(app.oggi, 1)));
+  conFocus(renderTutto);
+  toast(era ? `Di nuovo nel piano: ${a.titolo}` : `Fuori dal piano: ${a.titolo}. Le sue ore vanno ad altro.`, {
+    azione: 'Annulla',
+    onAzione: () => { ripristinaStato(prima); calcolaHash(); },
+  });
+}
+
+/** Segna (o toglie, con valore vuoto) l'esito di una prova e ricalcola il piano da domani. */
+function segnaEsito(materiaId, provaId, appello, valore) {
+  const m = app.materie.get(materiaId);
+  const p = proveDi(m).find((x) => x.id === provaId);
+  if (!m || !p) return;
+  const prima = copiaStato();
+  const k = chiaveEsito(m, p);
+  app.locale.esiti ??= {};
+  if (valore) app.locale.esiti[k] = `${valore}|${appello}`;
+  else delete app.locale.esiti[k];
+  segna(`x:${k}`);
+  calcolaHash();
+  aggiornaDisponibilita();
+  ricalcola(maxISO(app.inizio, addDays(app.oggi, 1)));
+  conFocus(renderTutto);
+  const nome = p.nome || m.nomeBreve || m.nome;
+  let testo = `${nome}: esito tolto.`;
+  if (valore === 'passato') testo = `${nome} superato! Le sue ore vanno alle altre materie.`;
+  else if (valore === 'ripetere') testo = provaChiusa(m, p) ? `${nome}: da ripetere nella prossima sessione. Esce dal piano.` : `${nome}: si riparte verso l'appello successivo.`;
+  toast(testo, {
+    azione: 'Annulla',
+    onAzione: () => {
+      app.locale.esiti = prima.esiti ?? {};
+      segna(`x:${k}`);
+      app.locale.snapshot = prima.snapshot;
+      calcolaHash();
+      aggiornaDisponibilita();
+      salvaLocale();
+      indicizza();
+      renderTutto();
+    },
   });
 }
 
@@ -1644,7 +1851,7 @@ function applicaTema() {
   for (const meta of $$('meta[name="theme-color"]')) meta.setAttribute('content', scuro ? '#0e1420' : '#f4f0e8');
 }
 
-const AZIONI_DI_MODIFICA = new Set(['salta', 'ripristina', 'ricalcola', 'argomento', 'importa-file', 'importa-codice', 'azzera', 'modifica-ore', 'aggiungi-ore', 'ore-salva']);
+const AZIONI_DI_MODIFICA = new Set(['salta', 'ripristina', 'ricalcola', 'argomento', 'importa-file', 'importa-codice', 'azzera', 'modifica-ore', 'aggiungi-ore', 'ore-salva', 'noto', 'esito']);
 
 async function gestisciAzione(el, evento) {
   const azione = el.dataset.azione;
@@ -1665,6 +1872,8 @@ async function gestisciAzione(el, evento) {
     case 'ripristina': ripristinaGiorno(el.dataset.giorno); break;
     case 'ricalcola': ricalcolaDaOggi(); break;
     case 'argomento': toggleArgomento(el.dataset.materia, el.dataset.argomento); break;
+    case 'noto': toggleNoto(el.dataset.materia, el.dataset.argomento); break;
+    case 'esito': segnaEsito(el.dataset.materia, el.dataset.prova ?? '', el.dataset.appello, el.dataset.valore); break;
     case 'chiudi-dettaglio':
       app.selezionato = null;
       renderSettimana();
@@ -1970,6 +2179,7 @@ function avviaSync() {
         [app.sessione.id]: {
           fatti: app.locale.fatti,
           ore: app.locale.ore ?? {},
+          esiti: app.locale.esiti ?? {},
           saltati: app.locale.saltati,
           modifiche: app.locale.modifiche ?? {},
           snapshot: app.locale.snapshot,

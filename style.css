@@ -1931,3 +1931,35 @@ body {
 .vista__ore { display: grid; justify-items: end; font-family: var(--mono); font-size: 15px; font-variant-numeric: tabular-nums; }
 .vista__perc { font-size: 11px; color: var(--testo-3); }
 .vista__nota { margin: 10px 0 0; font-size: 13px; color: var(--testo-3); }
+
+/* Avanzamento: ore studiate rispetto alle stimate, "Lo so già" */
+.mat__ore { display: grid; gap: 4px; margin-top: 10px; }
+.mat__ore-barra { display: block; height: 4px; border-radius: 999px; background: color-mix(in srgb, var(--c) 18%, transparent); overflow: hidden; }
+.mat__ore-barra i { display: block; height: 100%; background: var(--c); opacity: .65; border-radius: inherit; }
+.mat__ore-testo { font-size: 12.5px; color: var(--testo-3); }
+.argomenti__voce { display: flex; align-items: center; gap: 4px; }
+.argomenti__voce .arg { flex: 1; min-width: 0; }
+.arg__noto {
+  flex: none; min-height: 36px; padding: 0 10px; border: 1px solid var(--bordo); border-radius: 999px;
+  background: none; color: var(--testo-2); font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap;
+}
+.arg__noto:hover { border-color: var(--bordo-forte); color: var(--testo); }
+.arg--noto .arg__titolo { color: var(--testo-3); text-decoration: line-through; }
+.arg:disabled { cursor: default; }
+
+/* Esito degli esami nelle schede */
+.esame__esiti { display: grid; gap: 6px; margin-top: 10px; }
+.esame__esito { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: var(--testo-2); }
+.esame__esito svg { width: 15px; height: 15px; color: var(--c); }
+.esame__esito--ok { color: var(--testo); font-weight: var(--forte); }
+.esame__cambia { padding: 4px 2px; border: 0; background: none; color: var(--testo-3); font: inherit; font-size: 12px; font-weight: 400; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.esame__domanda p { margin: 0 0 6px; font-size: 13px; color: var(--testo-2); }
+.esame__scelte { display: flex; gap: 6px; }
+.esame__bottone {
+  flex: 1 1 auto; min-width: 0; min-height: 36px; padding: 0 4px; border: 1px solid var(--bordo-forte); border-radius: 999px;
+  background: var(--superficie); color: var(--testo); font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer;
+}
+.esame__bottone:hover { border-color: var(--c); }
+.esame__bottone[data-valore="passato"] { border-color: color-mix(in srgb, var(--c) 60%, var(--bordo-forte)); }
+.esame--superato { opacity: 1; }
+.esame--superato .esame__parola { color: var(--c); }

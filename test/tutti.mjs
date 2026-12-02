@@ -22,7 +22,7 @@ const BASE = `http://localhost:${PORTA}/`;
 
 const SOLO_NODE = ['unione-stati.mjs', 'unione-quiz.mjs', 'motore-robustezza.mjs'];
 const BROWSER = ['pagina.js', 'pagina-casi-limite.js', 'pagina-audit.js', 'ore-per-materia.js',
-  'sync-due-dispositivi.js', 'sync-account.js', 'sync-quiz.js', 'sessioni.js', 'quiz-argomenti.js', 'ore-reali.js'];
+  'sync-due-dispositivi.js', 'sync-account.js', 'sync-quiz.js', 'sessioni.js', 'quiz-argomenti.js', 'ore-reali.js', 'esiti.js', 'avanzamento.js'];
 
 const TIPI = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };

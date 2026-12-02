@@ -49,4 +49,11 @@ u = unisciStati({ ore: {}, modifiche: { 'o:2026-12-02|eln': 30 } }, { ore: { '20
 ok(!u.ore['2026-12-02|eln'], 'ore: spunta tolta più tardi vince');
 u = unisciStati({ ore: { 'x|eln': 60, '2026-12-02|<b>': 60, '2026-12-02|eln': 99999, '2026-12-03|eln': 90 } }, {});
 ok(JSON.stringify(u.ore) === '{"2026-12-03|eln":90}', 'ore: chiavi e valori non validi scartati');
+// esiti degli esami: vince la modifica più recente, anche quando l'esito viene tolto
+u = unisciStati({ esiti: { leg: 'passato|2027-01-21' }, modifiche: { 'x:leg': 10 } }, { esiti: {}, modifiche: { 'x:leg': 20 } });
+ok(!u.esiti.leg, 'esiti: tolto più tardi vince');
+u = unisciStati({ esiti: { 'leg:sicurezza': 'passato|2027-01-21' }, modifiche: { 'x:leg:sicurezza': 30 } }, { esiti: { fis2: 'ripetere|2027-01-22' }, modifiche: { 'x:fis2': 5 } });
+ok(u.esiti['leg:sicurezza'] === 'passato|2027-01-21' && u.esiti.fis2 === 'ripetere|2027-01-22', 'esiti: unione tra dispositivi');
+u = unisciStati({ esiti: { eln: 'boh|2027-01-07', '<x>': 'passato|2027-01-07', elt: 'passato|2027-02-30' } }, {});
+ok(Object.keys(u.esiti).length === 0, 'esiti: valori non validi scartati');
 process.exit(ko ? 1 : 0);

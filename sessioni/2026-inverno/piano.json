@@ -30,7 +30,7 @@
         "nota": "Lezioni: ore libere dopo lezioni e faccende"
       }
     ],
-    "durataBlocco": 90,
+    "durataBlocco": 15,
     "maxMateriePerGiorno": 2,
     "studioNelGiornoEsame": false,
     "giorniNonDisponibili": [
@@ -281,6 +281,10 @@
           "2027-02-17"
         ],
         "tipo": "Quiz: Sicurezza + Legislazione",
+        "prove": [
+          { "id": "sicurezza", "nome": "Sicurezza", "parti": ["Sicurezza"] },
+          { "id": "legislazione", "nome": "Legislazione", "parti": ["Legislazione", "Fattori umani"] }
+        ],
         "preAppello": {
           "ore": 5
         }

@@ -21,8 +21,20 @@ export function unisciStati(a, b) {
   const B = normalizza(b);
   const fatti = Object.create(null);
   const ore = Object.create(null);
+  const esiti = Object.create(null);
   const saltati = [];
   const modifiche = Object.create(null);
+
+  // Esiti degli esami: per ogni prova vince la modifica più recente (anche "tolto").
+  const chiaviEsiti = new Set([...Object.keys(A.esiti), ...Object.keys(B.esiti), ...chiavi(A.modifiche, 'x:'), ...chiavi(B.modifiche, 'x:')]);
+  for (const k of chiaviEsiti) {
+    const km = `x:${k}`;
+    const ta = A.modifiche[km] ?? 0;
+    const tb = B.modifiche[km] ?? 0;
+    const v = ta > tb ? A.esiti[k] : tb > ta ? B.esiti[k] : (A.esiti[k] ?? B.esiti[k]);
+    if (v) esiti[k] = v;
+    if (Math.max(ta, tb)) modifiche[km] = Math.max(ta, tb);
+  }
 
   // Registro delle ore: per ogni "giorno|materia" vince la modifica più recente.
   const chiaviOre = new Set([...Object.keys(A.ore), ...Object.keys(B.ore), ...chiavi(A.modifiche, 'o:'), ...chiavi(B.modifiche, 'o:')]);
@@ -74,7 +86,7 @@ export function unisciStati(a, b) {
   let snapshot = sa ?? sb ?? null;
   if (sa && sb) snapshot = sb.calcolatoIl > sa.calcolatoIl ? sb : sa;
 
-  return { fatti: { ...fatti }, ore: { ...ore }, saltati, modifiche: { ...modifiche }, snapshot, quiz: unisciQuiz(A.quiz, B.quiz) };
+  return { fatti: { ...fatti }, ore: { ...ore }, esiti: { ...esiti }, saltati, modifiche: { ...modifiche }, snapshot, quiz: unisciQuiz(A.quiz, B.quiz) };
 }
 
 /**
@@ -133,6 +145,10 @@ const chiaveOreValida = (k) => {
 
 const idValido = (id) => RE_ID.test(id) && !['__proto__', 'constructor', 'prototype'].includes(id);
 
+/** Esito di una prova: chiave "materia" o "materia:prova", valore "passato|AAAA-MM-GG" o "ripetere|AAAA-MM-GG". */
+const RE_ESITO_CHIAVE = /^[a-z0-9][a-z0-9-]{0,19}(:[a-z0-9][a-z0-9-]{0,19})?$/i;
+const esitoValido = (v) => typeof v === 'string' && /^(passato|ripetere)\|\d{4}-\d{2}-\d{2}$/.test(v) && dataValida(v.slice(-10));
+
 /** Un'ora di modifica valida: numero finito, positivo, non oltre un giorno nel futuro. */
 function oraValida(t, adesso) {
   return typeof t === 'number' && Number.isFinite(t) && t > 0 ? Math.min(t, adesso + UN_GIORNO) : null;
@@ -148,7 +164,7 @@ function normalizza(s) {
   if (oggetto(s?.fatti)) {
     for (const [id, v] of Object.entries(s.fatti).slice(0, MAX_VOCI)) {
       if (!idValido(id)) continue;
-      if (v === true || v === false || dataValida(v)) fatti[id] = v;
+      if (v === true || v === false || v === 'noto' || dataValida(v)) fatti[id] = v;
     }
   }
   const ore = Object.create(null);
@@ -157,18 +173,25 @@ function normalizza(s) {
       if (chiaveOreValida(k) && typeof min === 'number' && min > 0 && min <= 1440) ore[k] = Math.round(min);
     }
   }
+  const esiti = Object.create(null);
+  if (oggetto(s?.esiti)) {
+    for (const [k, v] of Object.entries(s.esiti).slice(0, 200)) {
+      if (RE_ESITO_CHIAVE.test(k) && esitoValido(v)) esiti[k] = v;
+    }
+  }
   const saltati = Array.isArray(s?.saltati)
     ? [...new Set(s.saltati.filter(dataValida))].slice(0, MAX_VOCI) : [];
   const modifiche = Object.create(null);
   if (oggetto(s?.modifiche)) {
     for (const [k, t] of Object.entries(s.modifiche).slice(0, MAX_VOCI * 2)) {
       const ok = (k.startsWith('f:') && idValido(k.slice(2))) || (k.startsWith('s:') && dataValida(k.slice(2)))
-        || (k.startsWith('o:') && chiaveOreValida(k.slice(2)));
+        || (k.startsWith('o:') && chiaveOreValida(k.slice(2)))
+        || (k.startsWith('x:') && RE_ESITO_CHIAVE.test(k.slice(2)));
       const ora = oraValida(t, adesso);
       if (ok && ora) modifiche[k] = ora;
     }
   }
-  return { fatti, ore, saltati, modifiche, snapshot: snapshotValido(s?.snapshot, adesso), quiz: quizValido(s?.quiz, adesso) };
+  return { fatti, ore, esiti, saltati, modifiche, snapshot: snapshotValido(s?.snapshot, adesso), quiz: quizValido(s?.quiz, adesso) };
 }
 
 /** Storico dei quiz e domande viste: si tiene solo ciò che ha la forma attesa. */
@@ -242,6 +265,7 @@ export function impronta(s) {
   return JSON.stringify({
     f: ordina(n.fatti),
     o: ordina(n.ore),
+    x: ordina(n.esiti),
     s: [...n.saltati].sort(),
     m: ordina(n.modifiche),
     c: n.snapshot?.calcolatoIl ?? null,
@@ -265,9 +289,9 @@ export function impronta(s) {
 
 const RE_SESSIONE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const MAX_SESSIONI = 30;
-const CAMPI_STATO = ['fatti', 'ore', 'saltati', 'modifiche', 'snapshot'];
+const CAMPI_STATO = ['fatti', 'ore', 'esiti', 'saltati', 'modifiche', 'snapshot'];
 
-const soloStato = (n) => ({ fatti: n.fatti, ore: n.ore, saltati: n.saltati, modifiche: n.modifiche, snapshot: n.snapshot });
+const soloStato = (n) => ({ fatti: n.fatti, ore: n.ore, esiti: n.esiti, saltati: n.saltati, modifiche: n.modifiche, snapshot: n.snapshot });
 const haCampiVecchi = (x) => oggetto(x) && CAMPI_STATO.some((k) => x[k] !== undefined && x[k] !== null);
 
 /** Valida dati in uno qualsiasi dei due formati e li porta al formato 2. */

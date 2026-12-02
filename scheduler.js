@@ -263,8 +263,10 @@ export function creaDisponibilita(piano, saltati = []) {
 /* ---------- Pianificazione ---------- */
 
 const PESO_PRIORITA = { massima: 3, alta: 1.15, normale: 1, bassa: 0.85 };
-const TOLLERANZA = 15; // minuti che si possono sforare in un giorno
-const MINIMO_UTILE = 30; // sotto questa soglia il giorno è considerato pieno
+// Con blocchi lunghi si può sforare un giorno di 15 minuti e un ritaglio sotto
+// i 30 minuti non si usa; con blocchi da 15 minuti il giorno si riempie esatto.
+const TOLLERANZA_BASE = 15; // minuti che si possono sforare in un giorno
+const MINIMO_UTILE_BASE = 30; // sotto questa soglia il giorno è considerato pieno
 const LIMITE_CREDITO = 600; // minuti
 const SOGLIA_CRITICA = 0.75; // quota di ore oltre cui una scadenza è considerata stretta
 
@@ -286,6 +288,9 @@ const SOGLIA_CRITICA = 0.75; // quota di ore oltre cui una scadenza è considera
  */
 export function pianifica(piano, blocchi, { da, saltati = [], occupati = {} } = {}) {
   const imp = piano.impostazioni ?? {};
+  const passo = Math.max(15, Math.floor((Number(imp.durataBlocco) || 90) / 15) * 15);
+  const TOLLERANZA = passo > 15 ? TOLLERANZA_BASE : 0;
+  const MINIMO_UTILE = Math.min(MINIMO_UTILE_BASE, passo);
   const maxMaterie = imp.maxMateriePerGiorno ?? 2;
   const disponibilita = creaDisponibilita(piano, saltati);
   const ultimoAppello = (m) => appelliDi(m).at(-1);

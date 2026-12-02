@@ -29,7 +29,7 @@ Il sito è un'interfaccia fissa. Ogni sessione d'esami è descritta da un solo f
     "inizio": "2027-05-15",                               // primo giorno del piano
     "oreSettimanali": [4, 4, 4, 4, 4, 5, 5],              // ore di studio lun…dom
     "periodi": [ { "dal": "…", "al": "…", "oreSettimanali": [3, 4, 4, 3, 4, 5, 5], "nota": "Lezioni" } ],
-    "durataBlocco": 90,                                   // minuti massimi di un blocco (multiplo di 15)
+    "durataBlocco": 15,                                   // granularità del piano in minuti (15 = ore a passi di 15 minuti)
     "maxMateriePerGiorno": 2,
     "studioNelGiornoEsame": false,
     "giorniNonDisponibili": [ { "data": "…", "nota": "…" }, { "dal": "…", "al": "…", "nota": "…" } ],
@@ -46,6 +46,7 @@ Il sito è un'interfaccia fissa. Ogni sessione d'esami è descritta da un solo f
       "appelli": ["2027-06-20", "2027-07-10"],            // tutti gli appelli
       "tipo": "Scritto + orale",
       "preAppello": { "ore": 4 },                         // ripasso il giorno prima degli appelli intermedi
+      "prove": [ { "id": "a", "nome": "Parte A", "parti": ["Parte A"] } ],  // facoltativo: più prove con esito separato
       "orale": { "data": "…", "provvisoria": true, "ore": 12 }
     },
     "oreArgomento": 3,                                    // ore di default per argomento
@@ -72,6 +73,7 @@ Il sito è un'interfaccia fissa. Ogni sessione d'esami è descritta da un solo f
 ```
 
 - Anche gli `id` di materie e argomenti identificano i progressi salvati: non si cambiano una volta in uso.
+- `esame.prove` serve quando un esame ha più prove con esito separato (per esempio Sicurezza e Legislazione): ognuna elenca le `parti` (il campo `parte` degli argomenti) che copre. Dopo un appello, nella scheda dell'esame si segna "Passato" o "Da ripetere": una prova passata, o da ripetere senza altri appelli, toglie i suoi argomenti dal piano.
 - `fatto: true` toglie l'argomento dal piano. Serve per ciò che si sa già e alleggerisce il carico.
 - `quiz` collega ogni banca di `quiz/banche.json` a una materia della sessione, da cui prende colore e prossimo appello. Le banche si possono riusare tra una sessione e l'altra; lo storico dei quiz è per banca.
 
